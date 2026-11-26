@@ -763,7 +763,15 @@ with save parameters:
         24    - Force 24 bits per pixel. Alpha channel ignored.
         32    - Force 32 bits per pixel. Alpha channel set to full if opaque.
         auto* - Decide bpp based on opacity of image being saved.
-  zlib: Use Zlib Compression. Boolean true* or false.
+  comp: Compression. Possible values:
+        none  - Uncompressed.
+        pack  - PackBits. An algorithm implementing RLE.
+        lzw*  - Lempel-Ziv-Welch. Wide TIFF support.
+        zlib  - ZLib deflate compression. AKA Zip.
+        jpg   - JPEG compression. Lossy and cannot store an alpha channel so
+                32 BPP (with alpha) images fall back to LZW.
+  qual: JPeg quality in range [25,100]. Default 75*. Only used with comp=jpg.
+  zcmp: ZLib compression in range [1,9]. Default 6*. Only used with comp=zlib.
   dur:  Frame duration override in milliseconds. Use -1* for no override.
 
 --outWEBP

@@ -384,12 +384,14 @@ void Config::ProfileData::Reset(Viewer::Profile profile, uint32 categories)
 		SaveFileQoiDepthMode		= 0;
 		SaveFileQoiColourProfile	= int(tColourSpace::sRGB);
 		SaveFileBmpDepthMode		= 0;
-		SaveFileJpegQuality			= 95;
+		SaveFileJpgQuality			= 95;
 		SaveFileWebpLossy			= false;
 		SaveFileWebpQualComp		= 90.0f;
 		SaveFileJxlLossless			= false;
 		SaveFileJxlDistance			= 1.0f;
-		SaveFileTiffZLibDeflate		= true;
+		SaveFileTiffCompression		= int(tImage::tImageTIFF::tCompression::LZW);
+		SaveFileTiffJPegQuality		= 75;
+		SaveFileTiffZLibCompress	= 6;
 		SaveFileGifBPP				= 8;
 		SaveFileGifQuantMethod		= int(tImage::tQuantize::Method::Wu);
 		SaveFileGifLoop				= 0;
@@ -584,13 +586,14 @@ void Config::ProfileData::Load(tExpression expr)
 			ReadItem(SaveFileQoiDepthMode);
 			ReadItem(SaveFileQoiColourProfile);
 			ReadItem(SaveFileBmpDepthMode);
-			ReadItem(SaveFileJpegQuality);
+			ReadItem(SaveFileJpgQuality);
 			ReadItem(SaveFileWebpLossy);
 			ReadItem(SaveFileWebpQualComp);
 			ReadItem(SaveFileJxlLossless);
 			ReadItem(SaveFileJxlDistance);
-			ReadItem(SaveFileTiffZLibDeflate);
-
+			ReadItem(SaveFileTiffCompression);
+			ReadItem(SaveFileTiffJPegQuality);
+			ReadItem(SaveFileTiffZLibCompress);
 			ReadItem(SaveFileGifBPP);
 			ReadItem(SaveFileGifQuantMethod);
 			ReadItem(SaveFileGifLoop);
@@ -699,9 +702,12 @@ void Config::ProfileData::Load(tExpression expr)
 	tiClamp		(SaveFileQoiDepthMode, 0, 2);
 	tiClamp		(SaveFileQoiColourProfile, 0, int(tColourProfile::NumProfiles)-1);
 	tiClamp		(SaveFileBmpDepthMode, 0, 2);
-	tiClamp		(SaveFileJpegQuality, 1, 100);
+	tiClamp		(SaveFileJpgQuality, 1, 100);
 	tiClamp		(SaveFileWebpQualComp, 0.0f, 100.0f);
 	tiClamp		(SaveFileJxlDistance, 0.0f, 25.0f);
+	tiClamp		(SaveFileTiffCompression, 0, int(tImage::tImageTIFF::tCompression::NumCompTypes)-1);
+	tiClamp		(SaveFileTiffJPegQuality, 25, 100);
+	tiClamp		(SaveFileTiffZLibCompress, 1, 9);
 	tiClamp		(SaveFileGifBPP, 1, 8);
 	tiClamp		(SaveFileGifQuantMethod, 0, int(tImage::tQuantize::Method::NumMethods)-1);
 	tiClampMin	(SaveFileGifLoop, 0);
@@ -795,13 +801,14 @@ bool Config::ProfileData::Save(tExprWriter& writer) const
 	WriteItem(SaveFileQoiDepthMode);
 	WriteItem(SaveFileQoiColourProfile);
 	WriteItem(SaveFileBmpDepthMode);
-	WriteItem(SaveFileJpegQuality);
+	WriteItem(SaveFileJpgQuality);
 	WriteItem(SaveFileWebpLossy);
 	WriteItem(SaveFileWebpQualComp);
 	WriteItem(SaveFileJxlLossless);
 	WriteItem(SaveFileJxlDistance);
-	WriteItem(SaveFileTiffZLibDeflate);
-
+	WriteItem(SaveFileTiffCompression);
+	WriteItem(SaveFileTiffJPegQuality);
+	WriteItem(SaveFileTiffZLibCompress);
 	WriteItem(SaveFileGifBPP);
 	WriteItem(SaveFileGifQuantMethod);
 	WriteItem(SaveFileGifLoop);

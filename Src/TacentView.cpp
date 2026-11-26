@@ -1592,7 +1592,6 @@ bool Viewer::OnPasteFromClipboard()
 				tImage::tImageTIFF tiff;
 				tiff.Set(dstData, width, height, true);
 				tImageTIFF::SaveParams params;
-				params.UseZLibCompression = true;
 				saved = tiff.Save(filename, params);
 				break;
 			}

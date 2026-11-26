@@ -232,12 +232,14 @@ struct ProfileData
 	int		SaveFileQoiDepthMode;							// E [0, 2]. 0 = Auto. 1 = 24BPP. 2 = 32BPP.
 	int		SaveFileQoiColourProfile;						// See tColourProfile enum.
 	int		SaveFileBmpDepthMode;							// E [0, 2]. 0 = Auto. 1 = 24BPP. 2 = 32BPP.
-	int		SaveFileJpegQuality;							// E [1, 100]
+	int		SaveFileJpgQuality;							// E [1, 100]
 	bool	SaveFileWebpLossy;
 	float	SaveFileWebpQualComp;							// E [0.0, 100.0]
 	bool	SaveFileJxlLossless;
 	float	SaveFileJxlDistance;							// E [0.0, 25.0]
-	bool	SaveFileTiffZLibDeflate;
+	int		SaveFileTiffCompression;						// E [0, 4]. 0 = None. 1 = PACK. 2 = LZW. 3 = ZLIB. 4 = JPEG. See tImageTIFF::tCompression.
+	int		SaveFileTiffJPegQuality;						// E [25, 100]
+	int		SaveFileTiffZLibCompress;						// E [1, 9]
 	int		SaveFileGifBPP;									// E [1, 8]
 	int		SaveFileGifQuantMethod;							// E [0, 3]
 	int		SaveFileGifLoop;								// E [0, inf]

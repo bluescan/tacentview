@@ -87,8 +87,9 @@ void Viewer::ShowAboutPopup(bool* popen)
 		ImGui::Text("Ion Icons");
 		ImGui::Text("Roboto Google Font");
 		ImGui::Text("Radiance Software");
-		ImGui::Text("LibJPEG-Turbo V %s", tImage::Version_LibJpegTurbo);
-		ImGui::Text("LibTIFF V %s", tImage::Version_LibTIFF);
+		ImGui::Text("LibJPegTurbo V %d.%d.%d", tImage::Version_LibJpegTurbo_Major, tImage::Version_LibJpegTurbo_Minor, tImage::Version_LibJpegTurbo_Patch);
+		ImGui::Text("TurboJPegAPI V %d.%d.%d", tImage::Version_TurboJpeg_Major, tImage::Version_TurboJpeg_Minor, tImage::Version_TurboJpeg_Patch);
+		ImGui::Text("LibTIFF V %d.%d.%d", tImage::Version_LibTIFF_Major, tImage::Version_LibTIFF_Minor, tImage::Version_LibTIFF_Patch);
 		ImGui::Text("OpenEXR V %s", tImage::Version_OpenEXR);
 		ImGui::Text("ZLib V %s", tImage::Version_ZLIB);
 		ImGui::Text("Clip Library V %s", CLIP_LIBRARY_VERSION);

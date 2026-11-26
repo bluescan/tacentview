@@ -603,8 +603,17 @@ void Viewer::DoSaveFiletypeOptions(tFileType fileType)
 		}
 
 		case tFileType::JPG:
-			ImGui::SliderInt("Quality", &profile.SaveFileJpegQuality, 1, 100, "%d");
+		{
+			ImGui::SliderInt("Quality", &profile.SaveFileJpgQuality, 1, 100, "%d");
+			ImGui::SameLine();
+			Gutil::HelpMark("Quality of JPEG compression in range [1, 100]. Larger looks better but creates bigger files.");
+			float buttonWidth = Gutil::GetUIParamScaled(76.0f, 2.5f);
+			if (Gutil::Button("Reset", tVector2(buttonWidth, 0.0f)))
+			{
+				profile.SaveFileJpgQuality = 95;
+			}
 			break;
+		}
 
 		case tFileType::GIF:
 			DoSaveGIFOptions(false);
@@ -662,13 +671,41 @@ void Viewer::DoSaveFiletypeOptions(tFileType fileType)
 		}
 
 		case tFileType::TIFF:
+		{
+			const char* tiffCompItems[] = { "None", "PACK", "LZW", "ZLIB", "JPEG" };
+			ImGui::Combo("Compression", &profile.SaveFileTiffCompression, tiffCompItems, tNumElements(tiffCompItems));
+			ImGui::SameLine();
+			Gutil::HelpMark("None: Uncompressed.\nPACK: PackBits. An algorithm implementing RLE.\nLZW: Lempel-Ziv-Welch. Wide TIFF support.\nZLIB: ZLib deflate compression. AKA Zip.\nJPEG: JPEG compression. Lossy and cannot store an alpha channel,\nso 32 BPP (with alpha) images automatically fall back to LZW.");
+
+			if (profile.SaveFileTiffCompression == int(tImageTIFF::tCompression::JPEG))
+			{
+				ImGui::SliderInt("JPEG Quality", &profile.SaveFileTiffJPegQuality, 25, 100, "%d");
+				ImGui::SameLine(); Gutil::HelpMark("Quality of JPEG compression in range [25, 100]. Larger looks better but creates bigger files.");
+			}
+			else if (profile.SaveFileTiffCompression == int(tImageTIFF::tCompression::ZLIB))
+			{
+				ImGui::SliderInt("ZLib Compress", &profile.SaveFileTiffZLibCompress, 1, 9, "%d");
+				ImGui::SameLine(); Gutil::HelpMark("Amount of ZLib compression in range [1, 9]. Larger compresses more but takes longer to generate.");
+			}
+
 			ImGui::SliderInt("Duration Override", &profile.SaveFileTiffDurOverride, -1, 10000, "%d");
 			ImGui::SameLine(); Gutil::HelpMark("In milliseconds. If set to >= 0, overrides all frame durations.\nIf -1, uses the current value for the frame.");
 			if (Gutil::Button("1.0s"))  profile.SaveFileTiffDurOverride = 1000; ImGui::SameLine();
-			if (Gutil::Button("0.5s"))  profile.SaveFileTiffDurOverride = 500;  ImGui::SameLine();
+			if (Gutil::Button("0.5s")) profile.SaveFileTiffDurOverride = 500;  ImGui::SameLine();
 			if (Gutil::Button("30fps")) profile.SaveFileTiffDurOverride = 33;   ImGui::SameLine();
 			if (Gutil::Button("60fps")) profile.SaveFileTiffDurOverride = 16;
+
+			float buttonWidth = Gutil::GetUIParamScaled(76.0f, 2.5f);
+			if (Gutil::Button("Reset", tVector2(buttonWidth, 0.0f)))
+			{
+				profile.SaveFileTiffCompression		= 2;
+				profile.SaveFileTiffJPegQuality		= 75;
+				profile.SaveFileTiffZLibCompress	= 6;
+				profile.SaveFileTiffDurOverride		= -1;
+				profile.SaveFileTiffDurMultiFrame	= 33;
+			}
 			break;
+		}
 	}
 
 	ImGui::PopItemWidth();
@@ -733,15 +770,47 @@ tString Viewer::DoSaveFiletypeMultiFrame()
 			break;
 
 		case tFileType::TIFF:
+		{
 			// @todo This should be using a standard options call like the GIF type.
+			ImGui::SetNextItemWidth(itemWidth);
+			const char* tiffCompItems[] = { "None", "PACK", "LZW", "ZLIB", "JPEG" };
+			ImGui::Combo("Compression", &profile.SaveFileTiffCompression, tiffCompItems, tNumElements(tiffCompItems));
+			ImGui::SameLine();
+			Gutil::HelpMark("None: Uncompressed.\nPACK: PackBits. An algorithm implementing RLE.\nLZW: Lempel-Ziv-Welch. Wide TIFF support.\nZLIB: ZLib deflate compression. AKA Zip.\nJPEG: JPEG compression. Lossy and cannot store an alpha channel,\nso 32 BPP (with alpha) images automatically fall back to LZW.");
+			ImGui::NewLine();
+
+			if (profile.SaveFileTiffCompression == int(tImageTIFF::tCompression::JPEG))
+			{
+				ImGui::SetNextItemWidth(itemWidth);
+				ImGui::SliderInt("JPEG Quality", &profile.SaveFileTiffJPegQuality, 25, 100, "%d");
+				ImGui::SameLine(); Gutil::HelpMark("Quality of JPEG compression in range [25, 100]. Larger looks better but creates bigger files."); ImGui::NewLine();
+			}
+			else if (profile.SaveFileTiffCompression == int(tImageTIFF::tCompression::ZLIB))
+			{
+				ImGui::SetNextItemWidth(itemWidth);
+				ImGui::SliderInt("ZLib Compress", &profile.SaveFileTiffZLibCompress, 1, 9, "%d");
+				ImGui::SameLine(); Gutil::HelpMark("Amount of ZLib compression in range [1, 9]. Larger compresses more but takes longer to generate."); ImGui::NewLine();
+			}
+
 			ImGui::SetNextItemWidth(itemWidth);
 			ImGui::SliderInt("Frame Duration", &profile.SaveFileTiffDurMultiFrame, 0, 10000, "%d");
 			ImGui::SameLine(); Gutil::ToolTip("In milliseconds."); ImGui::NewLine();
 			if (ImGui::Button("1.0s"))  profile.SaveFileTiffDurMultiFrame = 1000; ImGui::SameLine();
-			if (ImGui::Button("0.5s"))  profile.SaveFileTiffDurMultiFrame = 500;  ImGui::SameLine();
+			if (ImGui::Button("0.5s")) profile.SaveFileTiffDurMultiFrame = 500;  ImGui::SameLine();
 			if (ImGui::Button("30fps")) profile.SaveFileTiffDurMultiFrame = 33;   ImGui::SameLine();
 			if (ImGui::Button("60fps")) profile.SaveFileTiffDurMultiFrame = 16;
+
+			float buttonWidth = Gutil::GetUIParamScaled(76.0f, 2.5f);
+			if (Gutil::Button("Reset", tVector2(buttonWidth, 0.0f)))
+			{
+				profile.SaveFileTiffCompression		= 2;
+				profile.SaveFileTiffJPegQuality		= 75;
+				profile.SaveFileTiffZLibCompress	= 6;
+				profile.SaveFileTiffDurOverride		= -1;
+				profile.SaveFileTiffDurMultiFrame	= 33;
+			}
 			break;
+		}
 	}
 
 	return extension;
@@ -1210,7 +1279,7 @@ bool Viewer::SavePictureAs(tImage::tPicture& picture, const tString& outFile, tF
 		case tFileType::JPG:
 		{
 			tImageJPG jpg(picture, steal);
-			success = jpg.Save(outFile, profile.SaveFileJpegQuality);
+			success = jpg.Save(outFile, profile.SaveFileJpgQuality);
 			break;
 		}
 
@@ -1300,7 +1369,9 @@ bool Viewer::SavePictureAs(tImage::tPicture& picture, const tString& outFile, tF
 		{
 			tImageTIFF tiff(picture, steal);
 			tImageTIFF::SaveParams params;
-			params.UseZLibCompression = profile.SaveFileTiffZLibDeflate;
+			params.Compression = tImageTIFF::tCompression(profile.SaveFileTiffCompression);
+			params.JPegQuality = profile.SaveFileTiffJPegQuality;
+			params.ZLibCompress = profile.SaveFileTiffZLibCompress;
 			params.OverrideFrameDuration = profile.SaveFileTiffDurOverride;
 			success = tiff.Save(outFile, params);
 			break;

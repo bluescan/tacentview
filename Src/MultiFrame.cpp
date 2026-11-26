@@ -313,7 +313,9 @@ void Viewer::SaveMultiFrameTo(const tString& outFile, int outWidth, int outHeigh
 		{
 			tImageTIFF tiff(frames, true);
 			tImageTIFF::SaveParams params;
-			params.UseZLibCompression = profile.SaveFileTiffZLibDeflate;
+			params.Compression = tImageTIFF::tCompression(profile.SaveFileTiffCompression);
+			params.JPegQuality = profile.SaveFileTiffJPegQuality;
+			params.ZLibCompress = profile.SaveFileTiffZLibCompress;
 			params.OverrideFrameDuration = profile.SaveFileTiffDurMultiFrame;
 			success = tiff.Save(outFile, params);
 			break;

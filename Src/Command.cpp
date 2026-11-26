@@ -1368,8 +1368,38 @@ void Command::ParseSaveParametersTIFF()
 				}
 				break;
 
-			case tHash::tHashCT("zlib"):
-				SaveParamsTIFF.UseZLibCompression = (value == "*") ? true : value.AsBool();
+			case tHash::tHashCT("comp"):
+				switch (tHash::tHashString(value.Chr()))
+				{
+					case tHash::tHashCT("none"):
+						SaveParamsTIFF.Compression = tImage::tImageTIFF::tCompression::None;
+						break;
+
+					case tHash::tHashCT("pack"):
+						SaveParamsTIFF.Compression = tImage::tImageTIFF::tCompression::PACK;
+						break;
+
+					case tHash::tHashCT("lzw"):
+					case tHash::tHashCT("*"):
+						SaveParamsTIFF.Compression = tImage::tImageTIFF::tCompression::LZW;
+						break;
+
+					case tHash::tHashCT("zlib"):
+						SaveParamsTIFF.Compression = tImage::tImageTIFF::tCompression::ZLIB;
+						break;
+
+					case tHash::tHashCT("jpg"):
+						SaveParamsTIFF.Compression = tImage::tImageTIFF::tCompression::JPEG;
+						break;
+				}
+				break;
+
+			case tHash::tHashCT("qual"):
+				SaveParamsTIFF.JPegQuality = (value == "*") ? 75 : tMath::tClamp(value.AsInt(), 25, 100);
+				break;
+
+			case tHash::tHashCT("zcmp"):
+				SaveParamsTIFF.ZLibCompress = (value == "*") ? 6 : tMath::tClamp(value.AsInt(), 1, 9);
 				break;
 
 			case tHash::tHashCT("dur"):

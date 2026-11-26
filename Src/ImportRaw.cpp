@@ -667,9 +667,10 @@ bool ImportRaw::CreateImportedFile(tList<tFrame>& frames, const tString& filenam
 		{
 			tImage::tImageTIFF tiff;
 			tiff.Set(frames, true);
-			bool zlibComp = true;
-			bool saved = tiff.Save(filename, tImage::tImageTIFF::tFormat::BPP32, zlibComp, 1000);
-			return saved;
+			tImage::tImageTIFF::SaveParams params;
+			params.Format = tImage::tImageTIFF::tFormat::BPP32;
+			params.OverrideFrameDuration = 1000;
+			return tiff.Save(filename, params);
 		}
 
 		case tSystem::tFileType::APNG:

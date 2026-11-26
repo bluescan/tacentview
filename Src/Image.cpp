@@ -777,7 +777,7 @@ bool Image::Save(const tString& outFile, tFileType fileType, bool useConfigSaveP
 			tImageJPG jpg(*picture, false);
 			tImageJPG::SaveParams params(SaveParamsJPG);
 			if (useConfigSaveParams)
-				params.Quality = profile.SaveFileJpegQuality;
+				params.Quality = profile.SaveFileJpgQuality;
 
 			success = jpg.Save(outFile, params);
 			break;
@@ -1065,7 +1065,9 @@ bool Image::Save(const tString& outFile, tFileType fileType, bool useConfigSaveP
 			tImageTIFF::SaveParams params(SaveParamsTIFF);
 			if (useConfigSaveParams)
 			{
-				params.UseZLibCompression = profile.SaveFileTiffZLibDeflate;
+				params.Compression = tImageTIFF::tCompression(profile.SaveFileTiffCompression);
+				params.JPegQuality = profile.SaveFileTiffJPegQuality;
+				params.ZLibCompress = profile.SaveFileTiffZLibCompress;
 				params.OverrideFrameDuration = profile.SaveFileTiffDurOverride;
 			}
 			success = tiff.Save(outFile, params);
