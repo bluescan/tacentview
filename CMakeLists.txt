@@ -167,6 +167,8 @@ add_executable(
 	$<$<PLATFORM_ID:Windows>:Contrib/clip/clip_win_bmp.cpp>
 	$<$<PLATFORM_ID:Windows>:Contrib/clip/clip_win_wic.cpp>
 	$<$<PLATFORM_ID:Linux>:Contrib/clip/clip_x11.cpp>
+	$<$<PLATFORM_ID:Linux>:Contrib/clip/clip_wayland.cpp>
+	$<$<PLATFORM_ID:Linux>:Contrib/clip/wayland-scanner/ext-data-control-v1-client-protocol.c>
 	Contrib/clip/image.cpp
 )
 
@@ -278,7 +280,8 @@ target_link_libraries(
 		$<$<PLATFORM_ID:Linux>:${CMAKE_CURRENT_SOURCE_DIR}/Contrib/glfw/libglfw3.a>
 		$<$<PLATFORM_ID:Linux>:dl>
 		$<$<PLATFORM_ID:Linux>:X11>
-		$<$<PLATFORM_ID:Linux>:xcb>		# For clipboard support.
+		$<$<PLATFORM_ID:Linux>:xcb>				# For clipboard support.
+		$<$<PLATFORM_ID:Linux>:wayland-client>	# For clipboard support.
 )
 
 if (MSVC)

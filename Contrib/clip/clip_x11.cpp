@@ -3,9 +3,18 @@
 //
 // This file is released under the terms of the MIT license.
 // Read LICENSE.txt for more information.
+//
+// This file has been modified (in addition to the copyright above).
+// Search for TACENT_CLIP_WAYLAND_SUPPORT to find the modifications.
+// The modifications are covered by the ISC licence, which may be
+// found at Assets/Licence_Tacent_ISC.txt.
 
 #include "clip.h"
 #include "clip_lock_impl.h"
+
+#if defined(TACENT_CLIP_WAYLAND_SUPPORT)
+  #include "clip_backend_api.h"
+#endif
 
 #include <xcb/xcb.h>
 
@@ -1070,6 +1079,8 @@ Manager* get_manager() {
 
 } // anonymous namespace
 
+#if !defined(TACENT_CLIP_WAYLAND_SUPPORT)
+
 lock::impl::impl(void*) : m_locked(false) {
   m_locked = get_manager()->try_lock();
 }
@@ -1119,5 +1130,98 @@ bool lock::impl::get_image_spec(image_spec& spec) const {
 format register_format(const std::string& name) {
   return get_manager()->register_format(name);
 }
+
+#endif // !TACENT_CLIP_WAYLAND_SUPPORT
+
+#if defined(TACENT_CLIP_WAYLAND_SUPPORT)
+
+// ---------------------------------------------------------------------
+// Clipboard backend table (for runtime backend selection when both
+// the X11 and the Wayland backends are compiled into the same
+// binary -- see clip_backend_api.h).
+
+namespace backends {
+
+namespace {
+
+bool x11_claim() {
+  // Only claim the session when an X11 server is actually
+  // available.
+  const char* display = std::getenv("DISPLAY");
+  if (!display || !*display)
+    return false;
+  xcb_connection_t* conn = xcb_connect(nullptr, nullptr);
+  if (conn)
+    xcb_disconnect(conn);
+  return (conn != nullptr);
+}
+
+bool x11_try_lock() {
+  return get_manager()->try_lock();
+}
+
+void x11_unlock() {
+  get_manager()->unlock();
+}
+
+bool x11_clear() {
+  get_manager()->clear();
+  return true;
+}
+
+bool x11_is_convertible(format f) {
+  return get_manager()->is_convertible(f);
+}
+
+bool x11_set_data(format f, const char* buf, size_t len) {
+  return get_manager()->set_data(f, buf, len);
+}
+
+bool x11_get_data(format f, char* buf, size_t len) {
+  assert(buf);
+  return get_manager()->get_data(f, buf, len);
+}
+
+size_t x11_get_data_length(format f) {
+  return get_manager()->get_data_length(f);
+}
+
+#if CLIP_ENABLE_IMAGE
+
+bool x11_set_image(const image& img) {
+  return get_manager()->set_image(img);
+}
+
+bool x11_get_image(image& img) {
+  return get_manager()->get_image(img);
+}
+
+bool x11_get_image_spec(image_spec& spec) {
+  return get_manager()->get_image_spec(spec);
+}
+
+#endif // CLIP_ENABLE_IMAGE
+
+} // anonymous namespace
+
+extern const api x11 = {
+  &x11_claim,
+  &x11_try_lock,
+  &x11_unlock,
+  &x11_clear,
+  &x11_is_convertible,
+  &x11_set_data,
+  &x11_get_data,
+  &x11_get_data_length,
+#if CLIP_ENABLE_IMAGE
+  &x11_set_image,
+  &x11_get_image,
+  &x11_get_image_spec,
+#endif
+};
+
+} // namespace backends
+
+#endif // TACENT_CLIP_WAYLAND_SUPPORT
 
 } // namespace clip

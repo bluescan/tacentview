@@ -3,12 +3,21 @@
 //
 // This file is released under the terms of the MIT license.
 // Read LICENSE.txt for more information.
+//
+// This file has been modified (in addition to the copyright above).
+// Search for TACENT_CLIP_WAYLAND_SUPPORT to find the modifications.
+// The modifications are covered by the ISC licence, which may be
+// found at Assets/Licence_Tacent_ISC.txt.
 
 #include "clip.h"
 #include "clip_lock_impl.h"
 
 #include <vector>
 #include <stdexcept>
+
+#if defined(TACENT_CLIP_WAYLAND_SUPPORT)
+  #include "clip_backend_api.h"
+#endif
 
 namespace clip {
 
@@ -179,6 +188,112 @@ void set_error_handler(error_handler handler) {
 error_handler get_error_handler() {
   return g_error_handler;
 }
+
+#if defined(TACENT_CLIP_WAYLAND_SUPPORT)
+
+// ---------------------------------------------------------------------
+// Runtime clipboard backend selection.
+//
+// With TACENT_CLIP_WAYLAND_SUPPORT both the X11 and the Wayland backends are
+// compiled into the process (so a single binary works on X11 and on
+// Wayland). Each backend provides a clip::backends::api function
+// table, and the first one whose claim() succeeds for the current
+// session handles all clipboard operations:
+//
+//   * Wayland backend: claims the session when WAYLAND_DISPLAY is
+//     set and a compositor connection can be established.
+//   * X11 backend:     claims the session when DISPLAY is set.
+//
+// clip::lock::impl (normally defined by the platform backend file)
+// is defined here and simply delegates to the selected backend.
+
+namespace backends {
+  extern const api x11;
+  extern const api wayland;
+} // namespace backends
+
+namespace {
+
+const backends::api* active_backend() {
+  static const backends::api* active = nullptr;
+  if (!active) {
+    if (backends::wayland.claim())
+      active = &backends::wayland;
+    else if (backends::x11.claim())
+      active = &backends::x11;
+  }
+  return active;
+}
+
+} // anonymous namespace
+
+lock::impl::impl(void* native_handle) : m_locked(false) {
+  const backends::api* b = active_backend();
+  if (b)
+    m_locked = b->try_lock();
+}
+
+lock::impl::~impl() {
+  const backends::api* b = active_backend();
+  if (m_locked && b)
+    b->unlock();
+}
+
+bool lock::impl::clear() {
+  const backends::api* b = active_backend();
+  return (b != nullptr) && b->clear();
+}
+
+bool lock::impl::is_convertible(format f) const {
+  const backends::api* b = active_backend();
+  return (b != nullptr) && b->is_convertible(f);
+}
+
+bool lock::impl::set_data(format f, const char* buf, size_t len) {
+  const backends::api* b = active_backend();
+  return (b != nullptr) && b->set_data(f, buf, len);
+}
+
+bool lock::impl::get_data(format f, char* buf, size_t len) const {
+  const backends::api* b = active_backend();
+  return (b != nullptr) && b->get_data(f, buf, len);
+}
+
+size_t lock::impl::get_data_length(format f) const {
+  const backends::api* b = active_backend();
+  return (b != nullptr) ? b->get_data_length(f) : 0;
+}
+
+#if CLIP_ENABLE_IMAGE
+
+bool lock::impl::set_image(const image& image) {
+  const backends::api* b = active_backend();
+  return (b != nullptr) && b->set_image(image);
+}
+
+bool lock::impl::get_image(image& output_img) const {
+  const backends::api* b = active_backend();
+  return (b != nullptr) && b->get_image(output_img);
+}
+
+bool lock::impl::get_image_spec(image_spec& spec) const {
+  const backends::api* b = active_backend();
+  return (b != nullptr) && b->get_image_spec(spec);
+}
+
+#endif // CLIP_ENABLE_IMAGE
+
+format register_format(const std::string& name) {
+  // The compiled-in clipboard backends (Wayland/X11) do not expose
+  // user-defined formats; return an id in the unused range so that
+  // callers can still store and compare it.
+  static format next_id = 100;
+  format id = next_id;
+  ++next_id;
+  return id;
+}
+
+#endif // TACENT_CLIP_WAYLAND_SUPPORT
 
 #ifdef HAVE_XCB_XLIB_H
 static int g_x11_timeout = 1000;

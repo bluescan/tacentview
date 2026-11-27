@@ -3,6 +3,11 @@
 //
 // This file is released under the terms of the MIT license.
 // Read LICENSE.txt for more information.
+//
+// This file has been modified by the TacentView project: it now defines
+// TACENT_CLIP_WAYLAND_SUPPORT below. That addition is under the ISC
+// licence, see Assets/Licence_Tacent_ISC.txt. The original code remains
+// under the terms of the MIT license.
 
 #ifndef CLIP_H_INCLUDED
 #define CLIP_H_INCLUDED
@@ -12,6 +17,16 @@
 #include <memory>
 #include <string>
 #include <vector>
+
+// TacentView modification -- Wayland clipboard support boundary.
+// Defining this enables the #if defined(TACENT_CLIP_WAYLAND_SUPPORT)
+// blocks in clip.cpp, clip_x11.cpp and clip_wayland.cpp (a Wayland
+// backend is registered alongside the X11 one; the active backend is
+// chosen at runtime). It is defined here rather than on the compiler
+// command line so the boundary lives in one place. Deleting this line
+// restores the upstream clip library exactly (those blocks compile out).
+#define TACENT_CLIP_WAYLAND_SUPPORT
+
 #define CLIP_LIBRARY_VERSION "1.9"
 
 namespace clip {
