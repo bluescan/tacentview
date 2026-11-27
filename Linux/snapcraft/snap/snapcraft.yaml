@@ -43,6 +43,7 @@ parts:
       - make
       - cmake
       - libx11-dev
+      - libwayland-dev
     override-pull: |
       echo OverridePullTacentView
       craftctl default
