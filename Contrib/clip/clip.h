@@ -23,9 +23,20 @@
 // blocks in clip.cpp, clip_x11.cpp and clip_wayland.cpp (a Wayland
 // backend is registered alongside the X11 one; the active backend is
 // chosen at runtime). It is defined here rather than on the compiler
-// command line so the boundary lives in one place. Deleting this line
-// restores the upstream clip library exactly (those blocks compile out).
+// command line so the boundary lives in one place. Deleting the define
+// below restores the upstream clip library exactly (those blocks
+// compile out).
+//
+// IMPORTANT: this must only be defined on Linux, where BOTH the X11
+// and the Wayland backends are compiled in. On Windows and macOS the
+// native backend (clip_win.cpp / clip_osx.mm) provides clip::lock::impl
+// itself, and clip::backends::x11/wayland do not exist there --
+// defining the macro there produces duplicate symbol and unresolved
+// external linker errors (LNK2005/LNK2019). __linux__ is defined by
+// GCC and Clang on Linux and by neither MSVC nor AppleClang.
+#if defined(__linux__)
 #define TACENT_CLIP_WAYLAND_SUPPORT
+#endif // __linux__
 
 #define CLIP_LIBRARY_VERSION "1.9"
 
