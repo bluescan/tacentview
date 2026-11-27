@@ -11,8 +11,9 @@
 # the same build inputs, the same cmake flags (PACKAGE_NIX and
 # FETCHCONTENT_SOURCE_DIR_TACENT), and the same install layout (<out>/bin/tacentview plus
 # <out>/share/tacentview/Assets). Because PACKAGE_NIX is set, the application locates its
-# Assets directory relative to the binary (see Src/TacentView.cpp), so no makeWrapper or
-# XDG_DATA_DIRS is required.
+# Assets directory relative to the binary (see Src/TacentView.cpp), so no XDG_DATA_DIRS is
+# required. A small makeWrapper step (postFixup) also puts `zenity` on the app's runtime
+# PATH so its last-resort error dialogs work.
 {
   description = "Image and texture viewer";
 
@@ -40,6 +41,7 @@
         pkgs.cmake
         pkgs.ninja
         pkgs.installShellFiles
+        pkgs.makeWrapper
         pkgs.autoPatchelfHook
       ];
 
@@ -69,6 +71,15 @@
         cp -r ../Linux/deb_template/usr/share/applications $out/share
 
         runHook postInstall
+      '';
+
+      # The app shows its last-resort GUI error dialogs by shelling out to `zenity`
+      # (see Src/TacentView.cpp). `zenity` is a buildInput, so it is present in the store,
+      # but a compiled binary does not inherit it on its runtime PATH. Wrap the binary so
+      # `zenity`'s bin directory is prepended to PATH at launch, keeping those dialogs
+      # self-contained without touching the (community) nixpkgs derivation.
+      postFixup = ''
+        wrapProgram $out/bin/tacentview --prefix PATH ":" "${pkgs.zenity}/bin"
       '';
 
       meta = {
