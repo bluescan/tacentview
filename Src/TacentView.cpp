@@ -4330,6 +4330,24 @@ int main(int argc, char** argv)
 			configDir		= snapUserComm	+ "Config/";
 			cacheDir		= snapUserData	+ "Cache/";
 		}
+		#elif defined(PACKAGE_NIX)
+		{
+			// Nix installs the app under a content-addressed store path, e.g.
+			//   /nix/store/<hash>-tacentview-<version>/
+			// with the binary at <store>/bin/ and read-only data at <store>/share/tacentview/.
+			// The <hash> is computed at build time and cannot be known in advance, so anchor on
+			// the executable's real path: tGetProgramDir() resolves /proc/self/exe, which for a
+			// Nix build is <store>/bin/, giving the single deterministic assets location below.
+			// Per-user config and cache still live in the home directory via XDG, as on NixOS.
+			tString progDir	= tSystem::tGetProgramDir();
+			assetsDir		= progDir + "../share/tacentview/Assets/";
+
+			tString xdgConfigHome; tSystem::tGetXDGConfigHome(xdgConfigHome);
+			tString xdgCacheHome;  tSystem::tGetXDGCacheHome(xdgCacheHome);
+
+			configDir		= xdgConfigHome + "tacentview/";
+			cacheDir		= xdgCacheHome + "tacentview/";
+		}
 		#else
 		{
 			// Everything other than SNAP, including Nix/Deb, support XDG. We never use the default for tGetXDGDataHome
