@@ -48,9 +48,17 @@ namespace Viewer
 	void DoSavePopup();
 	void DoSaveUnsupportedTypePopup();
 
+	void DoSaveTGAOptions();
+	void DoSavePNGOptions();
+	void DoSaveJPGOptions();
 	void DoSaveGIFOptions(bool multiframeConfigValues);
+	void DoSaveTIFFOptions(bool multiframeConfigValues);
+	void DoSaveBMPOptions();
 	void DoSaveWEBPOptions(bool multiframeConfigValues);
 	void DoSaveJXLOptions(bool multiframeConfigValues);
+	void DoSaveQOIOptions();
+	void DoSaveAPNGOptions(bool multiframeConfigValues);
+
 	tString SaveAsFile;
 }
 
@@ -342,6 +350,54 @@ tSystem::tFileType Viewer::DoSaveChooseFiletype()
 }
 
 
+void Viewer::DoSaveTGAOptions()
+{
+	Config::ProfileData& profile = Config::GetProfileData();
+	float itemWidth = Gutil::GetUIParamScaled(160.0f, 2.5f);
+
+	const char* tgaModeItems[] = { "Auto", "24 BPP", "32 BPP" };
+	ImGui::SetNextItemWidth(itemWidth);
+	ImGui::Combo("Bits Per Pixel", &profile.SaveFileTgaDepthMode , tgaModeItems, tNumElements(tgaModeItems));
+	ImGui::SameLine();
+	Gutil::HelpMark("Auto: Decide based on opacity.\n24 BPP: Force 24 bits per pixel.\n32 BPP: Force 32 bits per pixel.");
+
+	ImGui::Checkbox("RLE Compression", &profile.SaveFileTgaRLE);
+	ImGui::SameLine();
+	Gutil::HelpMark("Perform simple run-length compression.");
+}
+
+
+void Viewer::DoSavePNGOptions()
+{
+	Config::ProfileData& profile = Config::GetProfileData();
+	float itemWidth = Gutil::GetUIParamScaled(160.0f, 2.5f);
+
+	const char* pngModeItems[] = { "Auto", "24 BPP", "32 BPP", "48 BPP", "64 BPP" };
+	ImGui::SetNextItemWidth(itemWidth);
+	ImGui::Combo("Bits Per Pixel", &profile.SaveFilePngDepthMode , pngModeItems, tNumElements(pngModeItems));
+	ImGui::SameLine();
+	Gutil::HelpMark("Auto: Decide based on opacity.\n24 BPP: Force 24 bits per pixel.\n32 BPP: Force 32 bits per pixel.\n48 BPP: Force 38 bits per pixel.\n64 BPP: Force 64 bits per pixel.");
+}
+
+
+void Viewer::DoSaveJPGOptions()
+{
+	Config::ProfileData& profile = Config::GetProfileData();
+	float itemWidth = Gutil::GetUIParamScaled(160.0f, 2.5f);
+
+	ImGui::SetNextItemWidth(itemWidth);
+	ImGui::SliderInt("Quality", &profile.SaveFileJpgQuality, 1, 100, "%d");
+	ImGui::SameLine();
+	Gutil::HelpMark("Quality of JPEG compression in range [1, 100]. Larger looks better but creates bigger files.");
+
+	float buttonWidth = Gutil::GetUIParamScaled(76.0f, 2.5f);
+	if (Gutil::Button("Reset", tVector2(buttonWidth, 0.0f)))
+	{
+		profile.SaveFileJpgQuality = 95;
+	}
+}
+
+
 void Viewer::DoSaveGIFOptions(bool multiframeConfigValues)
 {
 	Config::ProfileData& profile = Config::GetProfileData();
@@ -468,6 +524,76 @@ void Viewer::DoSaveGIFOptions(bool multiframeConfigValues)
 }
 
 
+void Viewer::DoSaveTIFFOptions(bool multiframeConfigValues)
+{
+	Config::ProfileData& profile = Config::GetProfileData();
+	float itemWidth = Gutil::GetUIParamScaled(160.0f, 2.5f);
+
+	const char* tiffCompItems[] = { "None", "PACK", "LZW", "ZLIB", "JPEG" };
+	ImGui::SetNextItemWidth(itemWidth);
+	ImGui::Combo("Compression", &profile.SaveFileTiffCompression, tiffCompItems, tNumElements(tiffCompItems));
+	ImGui::SameLine();
+	Gutil::HelpMark("None: Uncompressed.\nPACK: PackBits. An algorithm implementing RLE.\nLZW: Lempel-Ziv-Welch. Wide TIFF support.\nZLIB: ZLib deflate compression. AKA Zip.\nJPEG: JPEG compression. Lossy and cannot store an alpha channel,\nso 32 BPP (with alpha) images automatically fall back to LZW.");
+
+	if (profile.SaveFileTiffCompression == int(tImageTIFF::tCompression::JPEG))
+	{
+		ImGui::SetNextItemWidth(itemWidth);
+		ImGui::SliderInt("JPEG Quality", &profile.SaveFileTiffJPegQuality, 25, 100, "%d");
+		ImGui::SameLine(); Gutil::HelpMark("Quality of JPEG compression in range [25, 100]. Larger looks better but creates bigger files.");
+	}
+	else if (profile.SaveFileTiffCompression == int(tImageTIFF::tCompression::ZLIB))
+	{
+		ImGui::SetNextItemWidth(itemWidth);
+		ImGui::SliderInt("ZLib Compress", &profile.SaveFileTiffZLibCompress, 1, 9, "%d");
+		ImGui::SameLine(); Gutil::HelpMark("Amount of ZLib compression in range [1, 9]. Larger compresses more but takes longer to generate.");
+	}
+
+	if (!multiframeConfigValues)
+	{
+		ImGui::SetNextItemWidth(itemWidth);
+		ImGui::SliderInt("Duration Override", &profile.SaveFileTiffDurOverride, -1, 10000, "%d");
+		ImGui::SameLine(); Gutil::HelpMark("In milliseconds. If set to >= 0, overrides all frame durations.\nIf -1, uses the current value for the frame.");
+		if (Gutil::Button("1.0s"))  profile.SaveFileTiffDurOverride = 1000; ImGui::SameLine();
+		if (Gutil::Button("0.5s")) profile.SaveFileTiffDurOverride = 500;  ImGui::SameLine();
+		if (Gutil::Button("30fps")) profile.SaveFileTiffDurOverride = 33;   ImGui::SameLine();
+		if (Gutil::Button("60fps")) profile.SaveFileTiffDurOverride = 16;
+	}
+	else
+	{
+		ImGui::SetNextItemWidth(itemWidth);
+		ImGui::SliderInt("Frame Duration", &profile.SaveFileTiffDurMultiFrame, 0, 10000, "%d");
+		ImGui::SameLine(); Gutil::HelpMark("In milliseconds. Used for all frame durations.");
+		if (Gutil::Button("1.0s"))  profile.SaveFileTiffDurMultiFrame = 1000; ImGui::SameLine();
+		if (Gutil::Button("0.5s")) profile.SaveFileTiffDurMultiFrame = 500;  ImGui::SameLine();
+		if (Gutil::Button("30fps")) profile.SaveFileTiffDurMultiFrame = 33;   ImGui::SameLine();
+		if (Gutil::Button("60fps")) profile.SaveFileTiffDurMultiFrame = 16;
+	}
+
+	float buttonWidth = Gutil::GetUIParamScaled(76.0f, 2.5f);
+	if (Gutil::Button("Reset", tVector2(buttonWidth, 0.0f)))
+	{
+		profile.SaveFileTiffCompression		= 2;
+		profile.SaveFileTiffJPegQuality		= 75;
+		profile.SaveFileTiffZLibCompress	= 6;
+		profile.SaveFileTiffDurOverride		= -1;
+		profile.SaveFileTiffDurMultiFrame	= 33;
+	}
+}
+
+
+void Viewer::DoSaveBMPOptions()
+{
+	Config::ProfileData& profile = Config::GetProfileData();
+	float itemWidth = Gutil::GetUIParamScaled(160.0f, 2.5f);
+
+	const char* bmpModeItems[] = { "Auto", "24 BPP", "32 BPP" };
+	ImGui::SetNextItemWidth(itemWidth);
+	ImGui::Combo("Bits Per Pixel", &profile.SaveFileBmpDepthMode , bmpModeItems, tNumElements(bmpModeItems));
+	ImGui::SameLine();
+	Gutil::HelpMark("Auto: Decide based on opacity.\n24 BPP: Force 24 bits per pixel.\n32 BPP: Force 32 bits per pixel.");
+}
+
+
 void Viewer::DoSaveWEBPOptions(bool multiframeConfigValues)
 {
 	Config::ProfileData& profile = Config::GetProfileData();
@@ -571,52 +697,90 @@ void Viewer::DoSaveJXLOptions(bool multiframeConfigValues)
 }
 
 
-void Viewer::DoSaveFiletypeOptions(tFileType fileType)
+void Viewer::DoSaveQOIOptions()
 {
 	Config::ProfileData& profile = Config::GetProfileData();
 	float itemWidth = Gutil::GetUIParamScaled(160.0f, 2.5f);
 
-	ImGui::PushItemWidth(itemWidth);
+	const char* qoiModeItems[] = { "Auto", "24 BPP", "32 BPP" };
+	ImGui::SetNextItemWidth(itemWidth);
+	ImGui::Combo("Bits Per Pixel", &profile.SaveFileQoiDepthMode , qoiModeItems, tNumElements(qoiModeItems));
+	ImGui::SameLine();
+	Gutil::HelpMark("Auto: Decide based on opacity.\n24 BPP: Force 24 bits per pixel.\n32 BPP: Force 32 bits per pixel.");
 
+	const char* qoiSpaceItems[] = { "Auto", "sRGB", "Linear" };
+	int qoiSpace = 0;
+	if (profile.SaveFileQoiColourProfile == int(tColourSpace::sRGB))
+		qoiSpace = 1;
+	else if (profile.SaveFileQoiColourProfile == int(tColourSpace::lRGB))
+		qoiSpace = 2;
+	ImGui::SetNextItemWidth(itemWidth);
+	ImGui::Combo("Colour Space", &qoiSpace, qoiSpaceItems, tNumElements(qoiSpaceItems));
+	profile.SaveFileQoiColourProfile = int(tColourSpace::Auto);
+	if (qoiSpace == 1)
+		profile.SaveFileQoiColourProfile = int(tColourSpace::sRGB);
+	else if (qoiSpace == 2)
+		profile.SaveFileQoiColourProfile = int(tColourSpace::lRGB);
+
+	ImGui::SameLine();
+	Gutil::HelpMark("Colour space to store in the saved file.\nAuto: Use current colour space as it was loaded.\nsRGB: The default for most images.\nLinear: For images used in lighting calculations.");
+}
+
+
+void Viewer::DoSaveAPNGOptions(bool multiframeConfigValues)
+{
+	Config::ProfileData& profile = Config::GetProfileData();
+	float itemWidth = Gutil::GetUIParamScaled(160.0f, 2.5f);
+
+	if (!multiframeConfigValues)
+	{
+		ImGui::SetNextItemWidth(itemWidth);
+		ImGui::SliderInt("Duration Override", &profile.SaveFileApngDurOverride, -1, 10000, "%d");
+		ImGui::SameLine(); Gutil::HelpMark("In milliseconds. If set to >= 0, overrides all frame durations.\nIf -1, uses the current value for the frame.");
+		if (Gutil::Button("1.0s"))  profile.SaveFileApngDurOverride = 1000; ImGui::SameLine();
+		if (Gutil::Button("0.5s"))  profile.SaveFileApngDurOverride = 500;  ImGui::SameLine();
+		if (Gutil::Button("30fps")) profile.SaveFileApngDurOverride = 33;   ImGui::SameLine();
+		if (Gutil::Button("60fps")) profile.SaveFileApngDurOverride = 16;
+	}
+	else
+	{
+		ImGui::SetNextItemWidth(itemWidth);
+		ImGui::SliderInt("Frame Duration", &profile.SaveFileApngDurMultiFrame, 0, 10000, "%d");
+		ImGui::SameLine(); Gutil::HelpMark("In milliseconds. Used for all frame durations.");
+		if (Gutil::Button("1.0s"))  profile.SaveFileApngDurMultiFrame = 1000; ImGui::SameLine();
+		if (Gutil::Button("0.5s"))  profile.SaveFileApngDurMultiFrame = 500;  ImGui::SameLine();
+		if (Gutil::Button("30fps")) profile.SaveFileApngDurMultiFrame = 33;   ImGui::SameLine();
+		if (Gutil::Button("60fps")) profile.SaveFileApngDurMultiFrame = 16;
+	}
+}
+
+
+void Viewer::DoSaveFiletypeOptions(tFileType fileType)
+{
 	switch (fileType)
 	{
 		case tFileType::TGA:
-		{
-			const char* tgaModeItems[] = { "Auto", "24 BPP", "32 BPP" };
-			ImGui::Combo("Bits Per Pixel", &profile.SaveFileTgaDepthMode , tgaModeItems, tNumElements(tgaModeItems));
-			ImGui::SameLine();
-			Gutil::HelpMark("Auto: Decide based on opacity.\n24 BPP: Force 24 bits per pixel.\n32 BPP: Force 32 bits per pixel.");
-
-			ImGui::Checkbox("RLE Compression", &profile.SaveFileTgaRLE);
-			ImGui::SameLine();
-			Gutil::HelpMark("Perform simple run-length compression.");
+			DoSaveTGAOptions();
 			break;
-		}
 
 		case tFileType::PNG:
-		{
-			const char* pngModeItems[] = { "Auto", "24 BPP", "32 BPP", "48 BPP", "64 BPP" };
-			ImGui::Combo("Bits Per Pixel", &profile.SaveFilePngDepthMode , pngModeItems, tNumElements(pngModeItems));
-			ImGui::SameLine();
-			Gutil::HelpMark("Auto: Decide based on opacity.\n24 BPP: Force 24 bits per pixel.\n32 BPP: Force 32 bits per pixel.\n48 BPP: Force 38 bits per pixel.\n64 BPP: Force 64 bits per pixel.");
+			DoSavePNGOptions();
 			break;
-		}
 
 		case tFileType::JPG:
-		{
-			ImGui::SliderInt("Quality", &profile.SaveFileJpgQuality, 1, 100, "%d");
-			ImGui::SameLine();
-			Gutil::HelpMark("Quality of JPEG compression in range [1, 100]. Larger looks better but creates bigger files.");
-			float buttonWidth = Gutil::GetUIParamScaled(76.0f, 2.5f);
-			if (Gutil::Button("Reset", tVector2(buttonWidth, 0.0f)))
-			{
-				profile.SaveFileJpgQuality = 95;
-			}
+			DoSaveJPGOptions();
 			break;
-		}
 
 		case tFileType::GIF:
 			DoSaveGIFOptions(false);
+			break;
+
+		case tFileType::TIFF:
+			DoSaveTIFFOptions(false);
+			break;
+
+		case tFileType::BMP:
+			DoSaveBMPOptions();
 			break;
 
 		case tFileType::WEBP:
@@ -628,87 +792,13 @@ void Viewer::DoSaveFiletypeOptions(tFileType fileType)
 			break;
 
 		case tFileType::QOI:
-		{
-			const char* qoiModeItems[] = { "Auto", "24 BPP", "32 BPP" };
-			ImGui::Combo("Bits Per Pixel", &profile.SaveFileQoiDepthMode , qoiModeItems, tNumElements(qoiModeItems));
-			ImGui::SameLine();
-			Gutil::HelpMark("Auto: Decide based on opacity.\n24 BPP: Force 24 bits per pixel.\n32 BPP: Force 32 bits per pixel.");
-
-			const char* qoiSpaceItems[] = { "Auto", "sRGB", "Linear" };
-			int qoiSpace = 0;
-			if (profile.SaveFileQoiColourProfile == int(tColourSpace::sRGB))
-				qoiSpace = 1;
-			else if (profile.SaveFileQoiColourProfile == int(tColourSpace::lRGB))
-				qoiSpace = 2;
-			ImGui::Combo("Colour Space", &qoiSpace, qoiSpaceItems, tNumElements(qoiSpaceItems));
-			profile.SaveFileQoiColourProfile = int(tColourSpace::Auto);
-			if (qoiSpace == 1)
-				profile.SaveFileQoiColourProfile = int(tColourSpace::sRGB);
-			else if (qoiSpace == 2)
-				profile.SaveFileQoiColourProfile = int(tColourSpace::lRGB);
-
-			ImGui::SameLine();
-			Gutil::HelpMark("Colour space to store in the saved file.\nAuto: Use current colour space as it was loaded.\nsRGB: The default for most images.\nLinear: For images used in lighting calculations.");
+			DoSaveQOIOptions();
 			break;
-		}
 
 		case tFileType::APNG:
-			ImGui::SliderInt("Duration Override", &profile.SaveFileApngDurOverride, -1, 10000, "%d");
-			ImGui::SameLine(); Gutil::HelpMark("In milliseconds. If set to >= 0, overrides all frame durations.\nIf -1, uses the current value for the frame.");
-			if (Gutil::Button("1.0s"))  profile.SaveFileApngDurOverride = 1000; ImGui::SameLine();
-			if (Gutil::Button("0.5s"))  profile.SaveFileApngDurOverride = 500;  ImGui::SameLine();
-			if (Gutil::Button("30fps")) profile.SaveFileApngDurOverride = 33;   ImGui::SameLine();
-			if (Gutil::Button("60fps")) profile.SaveFileApngDurOverride = 16;
+			DoSaveAPNGOptions(false);
 			break;
-
-		case tFileType::BMP:
-		{
-			const char* bmpModeItems[] = { "Auto", "24 BPP", "32 BPP" };
-			ImGui::Combo("Bits Per Pixel", &profile.SaveFileBmpDepthMode , bmpModeItems, tNumElements(bmpModeItems));
-			ImGui::SameLine();
-			Gutil::HelpMark("Auto: Decide based on opacity.\n24 BPP: Force 24 bits per pixel.\n32 BPP: Force 32 bits per pixel.");
-			break;
-		}
-
-		case tFileType::TIFF:
-		{
-			const char* tiffCompItems[] = { "None", "PACK", "LZW", "ZLIB", "JPEG" };
-			ImGui::Combo("Compression", &profile.SaveFileTiffCompression, tiffCompItems, tNumElements(tiffCompItems));
-			ImGui::SameLine();
-			Gutil::HelpMark("None: Uncompressed.\nPACK: PackBits. An algorithm implementing RLE.\nLZW: Lempel-Ziv-Welch. Wide TIFF support.\nZLIB: ZLib deflate compression. AKA Zip.\nJPEG: JPEG compression. Lossy and cannot store an alpha channel,\nso 32 BPP (with alpha) images automatically fall back to LZW.");
-
-			if (profile.SaveFileTiffCompression == int(tImageTIFF::tCompression::JPEG))
-			{
-				ImGui::SliderInt("JPEG Quality", &profile.SaveFileTiffJPegQuality, 25, 100, "%d");
-				ImGui::SameLine(); Gutil::HelpMark("Quality of JPEG compression in range [25, 100]. Larger looks better but creates bigger files.");
-			}
-			else if (profile.SaveFileTiffCompression == int(tImageTIFF::tCompression::ZLIB))
-			{
-				ImGui::SliderInt("ZLib Compress", &profile.SaveFileTiffZLibCompress, 1, 9, "%d");
-				ImGui::SameLine(); Gutil::HelpMark("Amount of ZLib compression in range [1, 9]. Larger compresses more but takes longer to generate.");
-			}
-
-			ImGui::SliderInt("Duration Override", &profile.SaveFileTiffDurOverride, -1, 10000, "%d");
-			ImGui::SameLine(); Gutil::HelpMark("In milliseconds. If set to >= 0, overrides all frame durations.\nIf -1, uses the current value for the frame.");
-			if (Gutil::Button("1.0s"))  profile.SaveFileTiffDurOverride = 1000; ImGui::SameLine();
-			if (Gutil::Button("0.5s")) profile.SaveFileTiffDurOverride = 500;  ImGui::SameLine();
-			if (Gutil::Button("30fps")) profile.SaveFileTiffDurOverride = 33;   ImGui::SameLine();
-			if (Gutil::Button("60fps")) profile.SaveFileTiffDurOverride = 16;
-
-			float buttonWidth = Gutil::GetUIParamScaled(76.0f, 2.5f);
-			if (Gutil::Button("Reset", tVector2(buttonWidth, 0.0f)))
-			{
-				profile.SaveFileTiffCompression		= 2;
-				profile.SaveFileTiffJPegQuality		= 75;
-				profile.SaveFileTiffZLibCompress	= 6;
-				profile.SaveFileTiffDurOverride		= -1;
-				profile.SaveFileTiffDurMultiFrame	= 33;
-			}
-			break;
-		}
 	}
-
-	ImGui::PopItemWidth();
 }
 
 
@@ -750,6 +840,10 @@ tString Viewer::DoSaveFiletypeMultiFrame()
 			DoSaveGIFOptions(true);
 			break;
 
+		case tFileType::TIFF:
+			DoSaveTIFFOptions(true);
+			break;
+
 		case tFileType::WEBP:
 			DoSaveWEBPOptions(true);
 			break;
@@ -759,58 +853,8 @@ tString Viewer::DoSaveFiletypeMultiFrame()
 			break;
 
 		case tFileType::APNG:
-			// @todo This should be using a standard options call like the GIF type.
-			ImGui::SetNextItemWidth(itemWidth);
-			ImGui::SliderInt("Frame Duration", &profile.SaveFileApngDurMultiFrame, 0, 10000, "%d");
-			ImGui::SameLine(); Gutil::ToolTip("In milliseconds."); ImGui::NewLine();
-			if (ImGui::Button("1.0s"))  profile.SaveFileApngDurMultiFrame = 1000; ImGui::SameLine();
-			if (ImGui::Button("0.5s"))  profile.SaveFileApngDurMultiFrame = 500;  ImGui::SameLine();
-			if (ImGui::Button("30fps")) profile.SaveFileApngDurMultiFrame = 33;   ImGui::SameLine();
-			if (ImGui::Button("60fps")) profile.SaveFileApngDurMultiFrame = 16;
+			DoSaveAPNGOptions(true);
 			break;
-
-		case tFileType::TIFF:
-		{
-			// @todo This should be using a standard options call like the GIF type.
-			ImGui::SetNextItemWidth(itemWidth);
-			const char* tiffCompItems[] = { "None", "PACK", "LZW", "ZLIB", "JPEG" };
-			ImGui::Combo("Compression", &profile.SaveFileTiffCompression, tiffCompItems, tNumElements(tiffCompItems));
-			ImGui::SameLine();
-			Gutil::HelpMark("None: Uncompressed.\nPACK: PackBits. An algorithm implementing RLE.\nLZW: Lempel-Ziv-Welch. Wide TIFF support.\nZLIB: ZLib deflate compression. AKA Zip.\nJPEG: JPEG compression. Lossy and cannot store an alpha channel,\nso 32 BPP (with alpha) images automatically fall back to LZW.");
-			ImGui::NewLine();
-
-			if (profile.SaveFileTiffCompression == int(tImageTIFF::tCompression::JPEG))
-			{
-				ImGui::SetNextItemWidth(itemWidth);
-				ImGui::SliderInt("JPEG Quality", &profile.SaveFileTiffJPegQuality, 25, 100, "%d");
-				ImGui::SameLine(); Gutil::HelpMark("Quality of JPEG compression in range [25, 100]. Larger looks better but creates bigger files."); ImGui::NewLine();
-			}
-			else if (profile.SaveFileTiffCompression == int(tImageTIFF::tCompression::ZLIB))
-			{
-				ImGui::SetNextItemWidth(itemWidth);
-				ImGui::SliderInt("ZLib Compress", &profile.SaveFileTiffZLibCompress, 1, 9, "%d");
-				ImGui::SameLine(); Gutil::HelpMark("Amount of ZLib compression in range [1, 9]. Larger compresses more but takes longer to generate."); ImGui::NewLine();
-			}
-
-			ImGui::SetNextItemWidth(itemWidth);
-			ImGui::SliderInt("Frame Duration", &profile.SaveFileTiffDurMultiFrame, 0, 10000, "%d");
-			ImGui::SameLine(); Gutil::ToolTip("In milliseconds."); ImGui::NewLine();
-			if (ImGui::Button("1.0s"))  profile.SaveFileTiffDurMultiFrame = 1000; ImGui::SameLine();
-			if (ImGui::Button("0.5s")) profile.SaveFileTiffDurMultiFrame = 500;  ImGui::SameLine();
-			if (ImGui::Button("30fps")) profile.SaveFileTiffDurMultiFrame = 33;   ImGui::SameLine();
-			if (ImGui::Button("60fps")) profile.SaveFileTiffDurMultiFrame = 16;
-
-			float buttonWidth = Gutil::GetUIParamScaled(76.0f, 2.5f);
-			if (Gutil::Button("Reset", tVector2(buttonWidth, 0.0f)))
-			{
-				profile.SaveFileTiffCompression		= 2;
-				profile.SaveFileTiffJPegQuality		= 75;
-				profile.SaveFileTiffZLibCompress	= 6;
-				profile.SaveFileTiffDurOverride		= -1;
-				profile.SaveFileTiffDurMultiFrame	= 33;
-			}
-			break;
-		}
 	}
 
 	return extension;
