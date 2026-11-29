@@ -2,7 +2,7 @@
 //
 // Dialog for resizing an image.
 //
-// Copyright (c) 2020-2024 Tristan Grimmer.
+// Copyright (c) 2020-2024, 2026 Tristan Grimmer.
 // Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby
 // granted, provided that the above copyright notice and this permission notice appear in all copies.
 //
@@ -597,17 +597,17 @@ void Viewer::DoResizeCanvasAspectTab(bool firstOpen)
 		{
 			// Crop Mode.
 			if (dstAspect > srcAspect)
-				dstH = tFloatToInt(float(dstW) / dstAspect);
+				dstH = tRoundToInt(float(dstW) / dstAspect);
 			else if (dstAspect < srcAspect)
-				dstW = tFloatToInt(float(dstH) * dstAspect);
+				dstW = tRoundToInt(float(dstH) * dstAspect);
 		}
 		else
 		{
 			// Letterbox Mode.
 			if (dstAspect > srcAspect)
-				dstW = tFloatToInt(float(dstH) * dstAspect);
+				dstW = tRoundToInt(float(dstH) * dstAspect);
 			else if (dstAspect < srcAspect)
-				dstH = tFloatToInt(float(dstW) / dstAspect);
+				dstH = tRoundToInt(float(dstW) / dstAspect);
 		}
 
 		DoResizeCrop(srcW, srcH, dstW, dstH);

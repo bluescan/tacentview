@@ -460,16 +460,16 @@ bool Command::OperationAspect::Apply(Viewer::Image& image)
 	{
 		case AspectMode::Crop:
 			if (dstAspect > srcAspect)
-				dstH = tMath::tFloatToInt(float(dstW) / dstAspect);
+				dstH = tMath::tRoundToInt(float(dstW) / dstAspect);
 			else if (dstAspect < srcAspect)
-				dstW = tMath::tFloatToInt(float(dstH) * dstAspect);
+				dstW = tMath::tRoundToInt(float(dstH) * dstAspect);
 			break;
 		
 		case AspectMode::Letterbox:
 			if (dstAspect > srcAspect)
-				dstW = tMath::tFloatToInt(float(dstH) * dstAspect);
+				dstW = tMath::tRoundToInt(float(dstH) * dstAspect);
 			else if (dstAspect < srcAspect)
-				dstH = tMath::tFloatToInt(float(dstW) / dstAspect);
+				dstH = tMath::tRoundToInt(float(dstW) / dstAspect);
 	}
 
 	if ((srcW == dstW) && (srcH == dstH))
