@@ -1,10 +1,10 @@
-# FetchContent_Sparse (TacentView project-local CMake module)
+# FetchContent_Sparse (project-local CMake module)
 #
-# A small extension of CMake's FetchContent that adds support for
-# `git sparse-checkout` (partial clone). CMake's own FetchContent /
-# ExternalProject has no `GIT_SPARSE_CHECKOUT` option, so this module performs
-# the sparse clone itself at configure time and then registers the result with
-# the real FetchContent system via FetchContent_SetPopulated(). The standard
+# A small extension of CMake's FetchContent that adds support for `git
+# sparse-checkout` (partial clone). CMake's own FetchContent / ExternalProject
+# has no GIT_SPARSE_CHECKOUT option, so this module drives the sparse clone
+# itself at configure time and then registers the result with the real
+# FetchContent system via FetchContent_SetPopulated(). The standard
 # FetchContent_MakeAvailable(<name>) therefore works unchanged: it sees the
 # dependency as already populated, does not attempt a download, and simply
 # exposes <name>_SOURCE_DIR / <name>_BINARY_DIR.
@@ -26,28 +26,53 @@
 #     )
 #     FetchContent_MakeAvailable(myfixtures)
 #
-# GIT_SPARSE_CHECKOUT names the path(s) in the repository to fetch (a directory such as
-# 'Images', or a single file such as 'README.md'), i.e. where to grab the files FROM.
-# SOURCE_DIR is the final destination: each listed path is placed there under its OWN
-# name, keeping the repository's tree structure intact, so
+# GIT_SPARSE_CHECKOUT names the path(s) in the repository to fetch (a directory
+# such as 'Images', or a single file such as 'README.md'), i.e. where to grab the
+# files FROM. SOURCE_DIR is the final destination: each listed path is placed
+# there under its OWN name, keeping the repository's tree structure intact, so
 #     GIT_SPARSE_CHECKOUT CSV FileSystem Images   +   SOURCE_DIR <dir>
 #         ->   <dir>/CSV, <dir>/FileSystem, <dir>/Images
-# If several paths are listed, they are all placed side by side in SOURCE_DIR (e.g. a
-# repo with CSV/, FileSystem/, Images/ and README.md can be reproduced verbatim under
-# any folder). The temporary clone (and its .git) is removed afterwards, so only the
-# requested content is left behind.
+# The destination is left as plain files (no .git anywhere in it).
+#
+# HOW THE DOWNLOAD IS CACHED (the point of this rewrite):
+#   Instead of deleting and re-cloning the repository on every configure (which
+#   re-downloads every blob and re-copies every file), the module keeps ONE
+#   persistent partial clone (`--filter=blob:none`) in a SHARED cache directory
+#   OUTSIDE the build tree and outside the destination:
+#   Every build variation of a project shares that clone, and all projects pointed
+#   at the same cache share it too. On each configure:
+#
+#     1. `git ls-remote` reports the current tip (the only always-on network
+#        call; it just lists refs and downloads nothing).
+#     2. If that tip is the commit we last materialised for this destination and
+#        the content is present, we are up to date: no download, no copy, done.
+#     3. Otherwise we `git fetch` the ref (only new objects come down the wire),
+#        materialise the requested paths at the new tip (a fetch brings down only
+#        the new objects), and copy ONLY the changed files into the destination.
+#
+#   Net effect: the big fixture blobs download ONCE; a re-configure with no
+#   upstream change is a fast no-op; a re-configure after a change downloads and
+#   copies only what changed.
+#
+# Where the cache lives:
+#   Default:   <source tree>/.fetch-sparse-cache/<name>/
+#                  <source tree>/.fetch-sparse-cache/<name>/clone/   <- the git repo
+#   Override:  -DFETCHCONTENT_SPARSE_CACHE_DIR=<dir>    (all sparse deps, shared)
+#   <name> is the first argument to FetchContent_Sparse_Declare (the FetchContent
+#   dependency key; the same role as FetchContent_Declare's first argument).
+#
+# Concurrent configures (e.g. two build trees of the same project) that share the
+# cache are serialised with a lock file around the shared clone + copy, so parallel
+# CMake invocations do not drive git against the same clone at once.
 #
 # Revision (GIT_TAG) and auto-tracking:
-#   * branch  (e.g. master)  -> tracked: `git ls-remote` reports the current tip;
-#                               if it moved since the last fetch, the content is
-#                               re-fetched. (Mirrors FetchContent's "online" update
-#                               for a moving ref.)
-#   * tag       (e.g. v1.2)  -> tracked the same way (re-fetch if the tag moved).
-#   * SHA       (40-hex)     -> pinned/immutable: never tracked, never re-fetched,
-#                               and needs no network once populated. The most
-#                               deterministic and offline-robust option.
+#   * branch (e.g. master) -> tracked: `git ls-remote` reports the current tip;
+#                              if it moved since the last fetch, the content is
+#                              updated. (Mirrors FetchContent's "online" update.)
+#   * tag      (e.g. v1.2)  -> tracked the same way (re-fetch if the tag moved).
+#   * SHA      (40-hex)     -> pinned/immutable: never tracked, never re-polled.
 #
-# Offline / disconnected (mirrors FetchContent's own cache vars, global or per-name
+# Offline / disconnected (mirrors FetchContent's own cache vars, global or per-name,
 # e.g. FETCHCONTENT_FULLY_DISCONNECTED_MYFIXTURES):
 #   * FETCHCONTENT_UPDATES_DISCONNECTED  -> skip the "has it moved?" check; use
 #                                          cached content if present (else fetch once).
@@ -55,21 +80,20 @@
 #                                          required (fatal if absent).
 #
 # Manual refresh (force a re-fetch even if the ref looks unchanged):
-#   -DFETCHCONTENT_SPARSE_REFRESH=ON                  (every sparse dep)
-#   -DFETCHCONTENT_SPARSE_REFRESH=myfixtures           (just that one)
+#   -DFETCHCONTENT_SPARSE_REFRESH=ON                 (every sparse dep)
+#   -DFETCHCONTENT_SPARSE_REFRESH=myfixtures          (just that one)
 #
-# Re-fetch semantics (SYNC, not mirror): a re-fetch UPDATES the destination -- fetched
-# files are added and any whose content changed are overwritten, while local files that
-# are not part of the fetch (e.g. test outputs saved into the tree) are left alone and
-# upstream deletions do not propagate. If nothing upstream changed, a re-configure is a
-# fast no-op (no clone, no copy). To force a full mirror (clear the destination first)
-# pass -DFETCHCONTENT_SPARSE_CLEAR=ON (every sparse dep) or
+# Re-fetch semantics (SYNC, not mirror): an update UPDATES the destination -- fetched
+# files are added and any whose content changed are overwritten, while local files
+# that are not part of the fetch (e.g. test outputs saved into the tree) are left
+# alone and upstream deletions do not propagate. To force a full mirror (clear the
+# destination first) pass -DFETCHCONTENT_SPARSE_CLEAR=ON (every sparse dep) or
 # -DFETCHCONTENT_SPARSE_CLEAR=<name> (just that one). The clear is guarded: it will
 # never remove the source root or anything above it.
 #
 # BOTH REFRESH and CLEAR are ONE-SHOT: once read they are consumed (removed from the
-# CMake cache) so a stale flag cannot keep wiping local files (CLEAR) or force re-fetches
-# (REFRESH) on later, plain re-configures. Re-pass the -D flag if you need it again.
+# CMake cache) so a stale flag cannot keep wiping local files (CLEAR) or force
+# re-fetches (REFRESH) on later, plain re-configures. Re-pass the -D flag if needed.
 
 include_guard(GLOBAL)
 
@@ -78,16 +102,17 @@ include(FetchContent)   # Idempotent; provides FetchContent_SetPopulated().
 
 # Run a git command (passed as a ;-list in `commandList`) and fail the configure
 # step with useful diagnostics if it returns a non-zero exit code.
-function(FetchContent_Sparse_RunGit step commandList)
+function(FetchContent_Sparse_RunGit step)
+    # The command to run is everything after the step name (ARGN).
     execute_process(
-        COMMAND ${commandList}
+        COMMAND ${ARGN}
         RESULT_VARIABLE   result
         OUTPUT_VARIABLE   out
         ERROR_VARIABLE    err
     )
 
     if(NOT result EQUAL 0)
-        string(REPLACE ";" " " commandText "${commandList}")
+        string(REPLACE ";" " " commandText "${ARGN}")
         message(STATUS "FetchContent_Sparse: git step '${step}' failed (code ${result}).")
         message(STATUS "  command: ${commandText}")
         if(out)
@@ -128,7 +153,7 @@ function(FetchContent_Sparse_IsInside child base outVar)
 endfunction()
 
 # Delete `dir` only if it is not a source tree and not an ancestor of one.
-# We only ever intend to remove our own scratch clone (inside the build tree),
+# We only ever intend to remove our own cache (a directory inside the source tree),
 # so this is a hard guard against ever wiping the project by mistake.
 function(FetchContent_Sparse_SafeRemove dir)
     get_filename_component(dir "${dir}" ABSOLUTE)
@@ -150,8 +175,7 @@ function(FetchContent_Sparse_SafeRemove dir)
     file(REMOVE_RECURSE "${dir}")
 endfunction()
 
-# Sparse-checkout capable FetchContent_Declare. See the header for usage.
-# --- Auto-track helpers -------------------------------------------------------
+# --- Option / revision helpers ----------------------------------------------
 
 # Resolve a FetchContent-style boolean option, honouring both the global and the
 # per-name form (e.g. FETCHCONTENT_UPDATES_DISCONNECTED and
@@ -168,9 +192,9 @@ function(FetchContent_Sparse_GetOpt name opt outVar)
 endfunction()
 
 # True when `rev` looks like a commit hash (7-64 hex chars: SHA-1 is 40,
-# SHA-256 is 64). Such a revision is treated as fixed (it cannot move), so it
-# is never tracked or re-polled. CMake's regex engine does not support the
-# {n,m} interval quantifier, so the length is checked with string(LENGTH).
+# SHA-256 is 64). Such a revision is treated as fixed (it cannot move), so it is
+# never tracked or re-polled. CMake's regex engine lacks the {n,m} interval
+# quantifier, so the length is checked with string(LENGTH).
 function(FetchContent_Sparse_IsHash rev outVar)
     set(${outVar} FALSE PARENT_SCOPE)
     if("${rev}" MATCHES "^[0-9a-fA-F]+$")
@@ -181,15 +205,15 @@ function(FetchContent_Sparse_IsHash rev outVar)
     endif()
 endfunction()
 
-# Resolve the current tip commit of `ref` in `repo` via `git ls-remote`. Emits
-# the 40-hex SHA, or an empty string if the remote is unreachable (offline) or
-# the ref is not found. This is the module's only "am I up to date?" network call.
+# Resolve the current tip commit of `ref` in `repo` via `git ls-remote`. Emits the
+# SHA, or an empty string if the remote is unreachable (offline) or the ref is not
+# found. This is the module's only always-on "am I up to date?" network call.
 function(FetchContent_Sparse_ResolveTip gitExe repo ref outVar)
     execute_process(
         COMMAND "${gitExe}" ls-remote "${repo}" "${ref}"
         RESULT_VARIABLE _lr
         OUTPUT_VARIABLE _lo
-        ERROR_VARIABLE _le
+        ERROR_VARIABLE  _le
     )
     set(_match "")
     if(_lr EQUAL 0 AND _lo MATCHES "^([0-9a-fA-F]+)")
@@ -203,19 +227,161 @@ function(FetchContent_Sparse_ResolveTip gitExe repo ref outVar)
     endif()
 endfunction()
 
+# Read the stamp for a destination and, if it was written for the same repo/ref/
+# paths as now, emit the commit it records (otherwise an empty string). The stamp
+# is the per-destination "I was materialised at commit X" record; it is what makes
+# a re-configure with no upstream change a fast no-op.
+function(FetchContent_Sparse_ReadStamp stampFile repo ref paths outSha)
+    set(${outSha} "" PARENT_SCOPE)
+    if(NOT EXISTS "${stampFile}")
+        return()
+    endif()
+    file(READ "${stampFile}" _oldStamp)
+    string(REPLACE "|" ";" _parts "${_oldStamp}")
+    list(LENGTH _parts _n)
+    if(_n EQUAL 4)
+        list(GET _parts 0 _r)
+        list(GET _parts 1 _ref)
+        list(GET _parts 2 _sha)
+        list(GET _parts 3 _p)
+        if(_r STREQUAL "${repo}" AND _ref STREQUAL "${ref}" AND _p STREQUAL "${paths}" AND _sha)
+            set(${outSha} "${_sha}" PARENT_SCOPE)
+        endif()
+    endif()
+endfunction()
+
+# Convert git's newline-separated output into a CMake (semicolon) list, dropping
+# blank lines and any CRLF so the entries are clean paths.
+function(FetchContent_Sparse_ParseLines text outVar)
+    string(REPLACE "\r" "" text "${text}")
+    string(REPLACE "\n" ";" _list "${text}")
+    set(_clean "")
+    foreach(item IN LISTS _list)
+        string(STRIP "${item}" _s)
+        if(_s)
+            list(APPEND _clean "${_s}")
+        endif()
+    endforeach()
+    set(${outVar} "${_clean}" PARENT_SCOPE)
+endfunction()
+
+# List the files that changed between `lastSha` and `curTip` under the given
+# pathspecs, each reported by its CURRENT (new) name. Added, modified and type-
+# changed files are listed; renamed/copied entries use the destination (last)
+# field; deleted files are omitted so upstream deletions do not propagate.
+# `outOk` is TRUE only if the diff was computed successfully -- an empty list with
+# outOk TRUE means "nothing changed", whereas outOk FALSE means "try a full copy".
+function(FetchContent_Sparse_ChangedFiles gitExe cloneDir lastSha curTip pathsList outVar outOk)
+    set(${outVar} "" PARENT_SCOPE)
+    set(${outOk} FALSE PARENT_SCOPE)
+    execute_process(
+        COMMAND "${gitExe}" -C "${cloneDir}" diff --name-status "${lastSha}" "${curTip}" -- ${pathsList}
+        RESULT_VARIABLE  _r
+        OUTPUT_VARIABLE  _o
+    )
+    if(NOT _r EQUAL 0)
+        return()
+    endif()
+    FetchContent_Sparse_ParseLines("${_o}" _lines)
+    set(_out "")
+    foreach(line IN LISTS _lines)
+        string(REPLACE "\t" ";" _parts "${line}")
+        list(LENGTH _parts _n)
+        if(_n LESS 2)
+            continue()
+        endif()
+        list(GET _parts 0 _status)
+        string(SUBSTRING "${_status}" 0 1 _kind)
+        if(_kind STREQUAL "D")
+            continue()
+        endif()
+        if(_kind STREQUAL "R" OR _kind STREQUAL "C")
+            math(EXPR _lastIdx "${_n} - 1")
+            list(GET _parts ${_lastIdx} _path)
+        else()
+            list(GET _parts 1 _path)
+        endif()
+        if(_path)
+            list(APPEND _out "${_path}")
+        endif()
+    endforeach()
+    set(${outVar} "${_out}" PARENT_SCOPE)
+    set(${outOk} TRUE PARENT_SCOPE)
+endfunction()
+
+# --- Concurrency lock -------------------------------------------------------
+# Acquire an exclusive, cross-platform lock (bounded wait) so that parallel CMake
+# configures that share a cache do not drive git against the same clone at once.
+# Emits TRUE when the lock is held, FALSE when it could not be obtained in time.
+# The lock is created atomically (PowerShell FileMode::CreateNew on Windows; the
+# shell noclobber `set -C` on Unix) and waited on for up to ~5 minutes.
+function(FetchContent_Sparse_AcquireLock lockFile outHeld)
+    set(${outHeld} FALSE PARENT_SCOPE)
+
+    # A lock is normally removed by its holder on every exit path, but a
+    # configure that is cancelled, killed, or hits a fatal error before releasing
+    # orphans the lock file. Without reclaim, one such orphan would block every
+    # later configure for the full wait below. So a lock OLDER than _staleMin
+    # minutes is treated as dead and reclaimed. This is deliberately conservative
+    # (well beyond even a large on-demand blob fetch + archive), so a genuinely
+    # live lock is never stolen.
+    set(_staleMin 60)
+
+    if(WIN32)
+        # ONE string, not a CMake list: quoting a list as "${_script}" would join
+        # the fragments with ';' and a stray ';' between '}' and 'catch' makes
+        # PowerShell reject the try/catch. ($-prefixed lowercase are literal in
+        # CMake; only ${lockFile} and ${_staleMin} are expanded.)
+        set(_script
+            "$l='${lockFile}';$st=[TimeSpan]::FromMinutes(${_staleMin});$d=(Get-Date).AddSeconds(300);while($true){try{$h=[System.IO.File]::Open($l,'CreateNew');$h.Close();break}catch{try{if(((Get-Date)-(Get-Item -LiteralPath $l -ErrorAction Stop).LastWriteTime) -gt $st){Remove-Item -LiteralPath $l -Force}}catch{};if((Get-Date) -gt $d){exit 1};Start-Sleep -Milliseconds 250}}")
+        execute_process(
+            COMMAND powershell -NoProfile -ExecutionPolicy Bypass -Command "${_script}"
+            RESULT_VARIABLE _r
+        )
+    else()
+        # One-line sh script (single CMake string). `set -C` is the noclobber lock;
+        # `find -mmin +${_staleMin}` reclaims a lock older than the threshold.
+        set(_script
+            "l='${lockFile}'; i=0; while [ $i -lt 1200 ]; do if ( set -C; printf 'locked' > \"$l\" 2>/dev/null ); then exit 0; fi; if [ -n \"$(find \"$l\" -maxdepth 0 -mmin +${_staleMin} 2>/dev/null)\" ]; then rm -f \"$l\"; fi; i=$((i+1)); sleep 0.25; done; exit 1")
+        execute_process(COMMAND /bin/sh -c "${_script}" RESULT_VARIABLE _r)
+    endif()
+
+    if(_r EQUAL 0)
+        set(${outHeld} TRUE PARENT_SCOPE)
+    endif()
+endfunction()
+
+# Release the lock (remove the lock file). Idempotent.
+function(FetchContent_Sparse_ReleaseLock lockFile)
+    file(REMOVE "${lockFile}")
+endfunction()
+
+# Sparse-checkout capable FetchContent_Declare. See the header for usage.
 function(FetchContent_Sparse_Declare contentName)
     cmake_parse_arguments(FC
         "QUIET"                                # flags
         "GIT_REPOSITORY;GIT_TAG;SOURCE_DIR"    # single-value keywords
-        "GIT_SPARSE_CHECKOUT"                  # multi-value keywords
+        "GIT_SPARSE_CHECKOUT;SPARSE_PATHS"     # multi-value keywords
         ${ARGN}
     )
+
+    # SPARSE_PATHS is a synonym for GIT_SPARSE_CHECKOUT. If both are given,
+    # SPARSE_PATHS wins (treat it as the more recent / explicit choice).
+    if(DEFINED FC_SPARSE_PATHS)
+        set(FC_GIT_SPARSE_CHECKOUT ${FC_SPARSE_PATHS})
+    endif()
 
     if(NOT FC_GIT_REPOSITORY)
         message(FATAL_ERROR "FetchContent_Sparse_Declare(${contentName}): GIT_REPOSITORY is required.")
     endif()
-    if(NOT FC_GIT_SPARSE_CHECKOUT)
-        message(FATAL_ERROR "FetchContent_Sparse_Declare(${contentName}): GIT_SPARSE_CHECKOUT <path>... is required.")
+    # GIT_SPARSE_CHECKOUT (or its synonym SPARSE_PATHS) must be chosen
+    # explicitly. An empty value is allowed and means "checkout the whole root";
+    # omitting both is a bug, so fail loudly.
+    if(NOT DEFINED FC_GIT_SPARSE_CHECKOUT)
+        message(FATAL_ERROR "FetchContent_Sparse_Declare(${contentName}): GIT_SPARSE_CHECKOUT <path>... (or SPARSE_PATHS) is required; use an empty list for a whole-root checkout.")
+    endif()
+    if(NOT FC_GIT_TAG)
+        set(FC_GIT_TAG "HEAD")   # default: the default branch's tip
     endif()
 
     find_package(Git REQUIRED)
@@ -227,28 +393,43 @@ function(FetchContent_Sparse_Declare contentName)
         set(GIT_EXECUTABLE "git")
     endif()
 
-    # Where the kept content will live. Kept paths are reproduced as
-    # <SOURCE_DIR>/<sparse-path>.
+    # Where the kept content will land (plain files, no .git anywhere in it).
     if(NOT FC_SOURCE_DIR)
         if(NOT DEFINED FETCHCONTENT_BASE_DIR)
             set(FETCHCONTENT_BASE_DIR "${CMAKE_BINARY_DIR}/_deps")
         endif()
         set(FC_SOURCE_DIR "${FETCHCONTENT_BASE_DIR}/${contentName}-src")
     endif()
+    get_filename_component(FC_SOURCE_DIR "${FC_SOURCE_DIR}" ABSOLUTE)
 
-    # Scratch locations (kept out of the source tree).
-    set(cloneDir  "${CMAKE_BINARY_DIR}/_deps/${contentName}-clone")
+    # --- Shared cache layout (outside the build tree and the destination) -----
+    # One subdirectory per dependency (<name>); inside it, the persistent clone
+    # and a per-destination stamp. Overridable (and shareable) via a variable.
+    if(DEFINED FETCHCONTENT_SPARSE_CACHE_DIR AND FETCHCONTENT_SPARSE_CACHE_DIR)
+        set(_cacheRoot "${FETCHCONTENT_SPARSE_CACHE_DIR}")
+    else()
+        set(_cacheRoot "${CMAKE_SOURCE_DIR}/.fetch-sparse-cache")
+    endif()
+    get_filename_component(_cacheRoot "${_cacheRoot}" ABSOLUTE)
+
+    set(nameDir   "${_cacheRoot}/${contentName}")
+    set(cloneDir  "${nameDir}/clone")
     set(binaryDir "${CMAKE_BINARY_DIR}/_deps/${contentName}-build")
 
-    # Where the fetch bookkeeping (stamp) lives. Kept in the build tree, never
-    # in the source tree.
-    set(stampFile "${binaryDir}/.FetchContent_Sparse_${contentName}.stamp")
+    # The stamp is keyed by the destination path, so two projects that share one
+    # cache (and the same <name>) but write to different folders never clobber
+    # each other's "I am at commit X" record.
+    string(SHA1 _destHash "${FC_SOURCE_DIR}")
+    string(SUBSTRING _destHash 0 12 _destHash)
+    set(stampFile "${nameDir}/.stamp-${_destHash}")
+    set(lockFile  "${nameDir}/.lock")
+
     # NB: pass the list UNQUOTED -- CMake 4.x's list(JOIN) no longer accepts a
     # quoted ;-list as its first argument (it silently produces an empty string).
     list(JOIN FC_GIT_SPARSE_CHECKOUT "," pathsJoined)
 
-    # Is the requested revision a fixed commit hash? Branches/tags can move and
-    # are auto-tracked; a hash cannot move and is never re-polled.
+    # Is the requested revision a fixed commit hash? Branches/tags can move and are
+    # auto-tracked; a hash cannot move and is never re-polled.
     FetchContent_Sparse_IsHash("${FC_GIT_TAG}" _isHash)
 
     file(GLOB _presentContent "${FC_SOURCE_DIR}/*")
@@ -258,23 +439,21 @@ function(FetchContent_Sparse_Declare contentName)
         set(_contentPresent OFF)
     endif()
 
-    # --- Offline / disconnected switches (mirror FetchContent's own names) ----
-    #   FETCHCONTENT_UPDATES_DISCONNECTED[_<NAME>] : skip the "has it moved?"
-    #       check; use cached content if present, otherwise fetch once.
-    #   FETCHCONTENT_FULLY_DISCONNECTED[_<NAME>]   : no network at all; the
-    #       cached content must already exist.
+    # --- Offline / disconnected switches (mirror FetchContent's own names) -----
     FetchContent_Sparse_GetOpt(${contentName} "UPDATES_DISCONNECTED" _updatesDisc)
     FetchContent_Sparse_GetOpt(${contentName} "FULLY_DISCONNECTED"   _fullyDisc)
-    if(NOT _updatesDisc MATCHES "^(ON|TRUE|YES|1)$")
+    if(_updatesDisc AND ${_updatesDisc})
+        set(_updatesDisc ON)
+    else()
         set(_updatesDisc OFF)
     endif()
-    if(NOT _fullyDisc MATCHES "^(ON|TRUE|YES|1)$")
+    if(_fullyDisc AND ${_fullyDisc})
+        set(_fullyDisc ON)
+    else()
         set(_fullyDisc OFF)
     endif()
 
-    # --- Manual refresh hatch (force a re-fetch even if the ref looks current) -
-    #   -DFETCHCONTENT_SPARSE_REFRESH=ON                 -> every sparse dep
-    #   -DFETCHCONTENT_SPARSE_REFRESH=<name>[;<name>...]  -> just those
+    # --- Manual refresh / clear hatches (one-shot) -----------------------------
     set(_refresh OFF)
     if(DEFINED FETCHCONTENT_SPARSE_REFRESH AND NOT FETCHCONTENT_SPARSE_REFRESH STREQUAL "OFF")
         if(FETCHCONTENT_SPARSE_REFRESH MATCHES "^(ON|TRUE|YES|1)$"
@@ -282,9 +461,6 @@ function(FetchContent_Sparse_Declare contentName)
             set(_refresh ON)
         endif()
     endif()
-    # ---- Optional CLEAR hatch (mirror): clear the destination before the copy. -------
-    #   -DFETCHCONTENT_SPARSE_CLEAR=ON                 -> every sparse dep
-    #   -DFETCHCONTENT_SPARSE_CLEAR=<name>[;<name>...]  -> just those
     set(_clear OFF)
     if(DEFINED FETCHCONTENT_SPARSE_CLEAR AND NOT FETCHCONTENT_SPARSE_CLEAR STREQUAL "OFF")
         if(FETCHCONTENT_SPARSE_CLEAR MATCHES "^(ON|TRUE|YES|1)$"
@@ -292,15 +468,12 @@ function(FetchContent_Sparse_Declare contentName)
             set(_clear ON)
         endif()
     endif()
-
-    # One-shot semantics: both hatch flags have now been consumed for this dependency --
-    # remove any cache entries so a later plain re-configure stays on the safe, fast
-    # path (a stale CLEAR must never keep wiping local files, and a stale REFRESH must
-    # not keep forcing network re-fetches).
+    # Consume the one-shot flags so a stale one cannot keep wiping local files
+    # (CLEAR) or force re-fetches (REFRESH) on later, plain re-configures.
     unset(FETCHCONTENT_SPARSE_REFRESH CACHE)
     unset(FETCHCONTENT_SPARSE_CLEAR CACHE)
 
-    # ---- Disconnected fast-paths -------------------------------------------
+        # --- Disconnected fast-paths -----------------------------------------------
     if(_fullyDisc OR _updatesDisc)
         if(_contentPresent)
             message(STATUS "FetchContent_Sparse(${contentName}): disconnected; using cached content at ${FC_SOURCE_DIR}.")
@@ -310,17 +483,16 @@ function(FetchContent_Sparse_Declare contentName)
         if(_fullyDisc)
             message(FATAL_ERROR "FetchContent_Sparse(${contentName}): FETCHCONTENT_FULLY_DISCONNECTED is set but there is no cached content at ${FC_SOURCE_DIR}.")
         endif()
-        # _updatesDisc with no cached content: download once (no "update" check).
-        set(_track OFF)
+        set(_track OFF)     # updates disconnected: download once, no "moved?" check
     else()
         set(_track ON)
     endif()
 
-    # ---- Resolve the current tip (online, unless tracking is disabled) ------
-    # For a fixed hash this is the hash itself (no network). For a branch/tag it
-    # is `git ls-remote` -- the only network call used to decide whether to
-    # re-fetch. An unreachable remote (offline) degrades gracefully: use the
-    # cached content if we have some, otherwise fail with a clear message.
+    # --- Resolve the current tip (online, unless tracking is disabled) ---------
+    # For a fixed hash this is the hash itself (no network). For a branch/tag it is
+    # `git ls-remote` -- the only network call used to decide whether to update.
+    # An unreachable remote (offline) degrades gracefully: use the cached content
+    # if we have some, otherwise fail with a clear message.
     set(_curTip "")
     if(_track)
         if(_isHash)
@@ -338,127 +510,199 @@ function(FetchContent_Sparse_Declare contentName)
         endif()
     endif()
 
-    # ---- Up-to-date check (skip the fetch) ----------------------------------
-    # The stamp records the exact commit we materialised last time. If the
-    # current tip is that same commit, the repo/paths are unchanged, the content
-    # is present, and we are not forcing a refresh, there is nothing to do.
-    if(NOT _refresh)
-        set(_upToDate OFF)
-        if(EXISTS "${stampFile}")
-            file(READ "${stampFile}" _oldStamp)
-            string(REPLACE "|" ";" _oldParts "${_oldStamp}")
-            list(LENGTH _oldParts _oldN)
-            if(_oldN EQUAL 4)
-                list(GET _oldParts 0 _oldRepo)
-                list(GET _oldParts 1 _oldRef)
-                list(GET _oldParts 2 _oldSha)
-                list(GET _oldParts 3 _oldPaths)
-                if(_oldRepo STREQUAL "${FC_GIT_REPOSITORY}"
-                   AND _oldRef  STREQUAL "${FC_GIT_TAG}"
-                   AND _oldPaths STREQUAL "${pathsJoined}"
-                   AND _contentPresent)
-                    if(_isHash)
-                        # User's hash (full or short) must prefix the stored full commit.
-                        if(_oldSha MATCHES "^${FC_GIT_TAG}")
-                            set(_upToDate ON)
-                        endif()
-                    elseif(_oldSha STREQUAL "${_curTip}")
-                        set(_upToDate ON)
-                    endif()
+    # --- Up-to-date fast path (the common re-configure) ------------------------
+    # If this destination was already materialised at the current tip, the content
+    # is present, and we are not forcing a refresh, there is nothing to download
+    # or copy. This is a single `git ls-remote` + a stamp read -- no clone, no copy.
+    set(_upToDate OFF)
+    if(NOT _refresh AND NOT _clear AND _contentPresent)
+        FetchContent_Sparse_ReadStamp("${stampFile}" "${FC_GIT_REPOSITORY}" "${FC_GIT_TAG}" "${pathsJoined}" _lastSha)
+        if(_lastSha)
+            if(_isHash)
+                # User's hash (full or short) must prefix the stored full commit.
+                if(_lastSha MATCHES "^${FC_GIT_TAG}")
+                    set(_upToDate ON)
                 endif()
+            elseif(_lastSha STREQUAL "${_curTip}")
+                set(_upToDate ON)
             endif()
         endif()
-        if(_upToDate)
-            message(STATUS "FetchContent_Sparse(${contentName}): up to date at ${_curTip}; skipping fetch.")
-            FetchContent_SetPopulated(${contentName} SOURCE_DIR "${FC_SOURCE_DIR}" BINARY_DIR "${binaryDir}")
-            return()
+    endif()
+    if(_upToDate)
+        message(STATUS "FetchContent_Sparse(${contentName}): up to date at ${_curTip}; nothing to do.")
+        FetchContent_SetPopulated(${contentName} SOURCE_DIR "${FC_SOURCE_DIR}" BINARY_DIR "${binaryDir}")
+        return()
+    endif()
+
+        # --- Update (shared clone + destination), serialised by the lock -----------
+    file(MAKE_DIRECTORY "${nameDir}")
+    FetchContent_Sparse_AcquireLock("${lockFile}" _lockHeld)
+    if(NOT _lockHeld)
+        message(FATAL_ERROR "FetchContent_Sparse(${contentName}): could not acquire the shared-clone lock '${lockFile}' within the timeout. Locks older than 60 minutes are reclaimed automatically; a fresher one is still held by a concurrent configure -- wait for it to finish, or if none is running, delete that file and retry.")
+    endif()
+
+    # A sibling configure may have already brought this destination up to date
+    # while we waited for the lock; re-check before doing any work. (Skipped when
+    # we are forcing a refresh or a clear -- those must always re-materialise.)
+    if(NOT _refresh AND NOT _clear)
+        file(GLOB _presentNow "${FC_SOURCE_DIR}/*")
+        FetchContent_Sparse_ReadStamp("${stampFile}" "${FC_GIT_REPOSITORY}" "${FC_GIT_TAG}" "${pathsJoined}" _reLast)
+        if(_presentNow AND _reLast)
+            if(_isHash)
+                if(_reLast MATCHES "^${FC_GIT_TAG}")
+                    FetchContent_Sparse_ReleaseLock("${lockFile}")
+                    FetchContent_SetPopulated(${contentName} SOURCE_DIR "${FC_SOURCE_DIR}" BINARY_DIR "${binaryDir}")
+                    return()
+                endif()
+            elseif(_reLast STREQUAL "${_curTip}")
+                FetchContent_Sparse_ReleaseLock("${lockFile}")
+                FetchContent_SetPopulated(${contentName} SOURCE_DIR "${FC_SOURCE_DIR}" BINARY_DIR "${binaryDir}")
+                return()
+            endif()
         endif()
     endif()
 
-    # ---- Fetch (online) ------------------------------------------------------
-    FetchContent_Sparse_SafeRemove("${cloneDir}")
-    message(STATUS "FetchContent_Sparse(${contentName}): fetching '${FC_GIT_TAG}' from ${FC_GIT_REPOSITORY}; sparse paths: ${FC_GIT_SPARSE_CHECKOUT}")
-
-    # 1) Partial clone without a working tree (all refs, no blobs). We do NOT use
-    #    `--branch` (it rejects commit hashes); the revision is checked out below,
-    #    which works for a branch, a tag, or a SHA.
-    set(cloneArgs "${GIT_EXECUTABLE}" clone --filter=blob:none --no-checkout "${FC_GIT_REPOSITORY}" "${cloneDir}")
-    FetchContent_Sparse_RunGit("clone" "${cloneArgs}")
-
-    # 2) Enable cone-mode sparse checkout and select the paths to keep.
-    set(sparseArgs "${GIT_EXECUTABLE}" -C "${cloneDir}" sparse-checkout set --cone)
-    foreach(path IN LISTS FC_GIT_SPARSE_CHECKOUT)
-        list(APPEND sparseArgs "${path}")
-    endforeach()
-    FetchContent_Sparse_RunGit("sparse-checkout set" "${sparseArgs}")
-
-    # 3) Make the requested revision available (a no-op if already present),
-    #    then check it out and materialise the sparse working tree.
-    set(fetchArgs "${GIT_EXECUTABLE}" -C "${cloneDir}" fetch --filter=blob:none origin "${FC_GIT_TAG}")
-    execute_process(COMMAND ${fetchArgs} RESULT_VARIABLE _fetchRev OUTPUT_VARIABLE _fetchOut ERROR_VARIABLE _fetchErr)
-    set(checkoutArgs "${GIT_EXECUTABLE}" -C "${cloneDir}" checkout -f "${FC_GIT_TAG}")
-    FetchContent_Sparse_RunGit("checkout" "${checkoutArgs}")
-    set(resetArgs "${GIT_EXECUTABLE}" -C "${cloneDir}" reset --hard)
-    FetchContent_Sparse_RunGit("materialize" "${resetArgs}")
-
-    # 4) Record the exact commit we are materialising (for the stamp + tracking).
-    set(headArgs "${GIT_EXECUTABLE}" -C "${cloneDir}" rev-parse HEAD)
-    execute_process(COMMAND ${headArgs} RESULT_VARIABLE _headRes OUTPUT_VARIABLE _headSha ERROR_VARIABLE _headErr)
-    if(NOT _headRes EQUAL 0 OR NOT _headSha)
-        message(FATAL_ERROR "FetchContent_Sparse(${contentName}): could not determine the checked-out commit.")
-    endif()
-    string(STRIP "${_headSha}" _headSha)
-
-    # 5) Verify every sparse path exists in the scratch clone BEFORE touching the
-    #    destination, so a bad fetch can't disturb it. A directory must be
-    #    non-empty; a single file (e.g. 'README.md') is fine as-is. The paths
-    #    THEMSELVES are what get copied (with their structure, including any
-    #    dotfiles inside them) so the destination keeps the repository layout.
-    set(_copyItems "")
-    foreach(path IN LISTS FC_GIT_SPARSE_CHECKOUT)
-        set(srcPath "${cloneDir}/${path}")
-        if(IS_DIRECTORY "${srcPath}")
-            file(GLOB _items   "${srcPath}/*")
-            file(GLOB _hidden "${srcPath}/.[^ ]*")   # also count dotfiles
-            list(APPEND _items ${_hidden})
-            if(NOT _items)
-                message(FATAL_ERROR "FetchContent_Sparse(${contentName}): sparse path '${path}' is an empty directory.")
-            endif()
-        else()
-            # Not a directory: a single file (e.g. 'README.md') is fine as-is;
-            # anything else is a bad path. (CMake 4's if() has no IS_FILE.)
-            if(NOT EXISTS "${srcPath}")
-                message(FATAL_ERROR "FetchContent_Sparse(${contentName}): sparse path '${path}' not found in ${FC_GIT_REPOSITORY} (rev: ${FC_GIT_TAG}).")
+    # --- Ensure the persistent clone exists and belongs to this repo -----------
+    # A valid clone has a .git and an origin URL matching the requested repository.
+    # It is a `--filter=blob:none` partial clone: trees and commits are stored and
+    # blobs are fetched on demand (by `git archive`), so we only download the
+    # objects we actually materialise. This is the ONLY place a clone is created or
+    # removed.
+    set(_cloneValid FALSE)
+    if(EXISTS "${cloneDir}/.git")
+        execute_process(
+            COMMAND "${GIT_EXECUTABLE}" -C "${cloneDir}" remote get-url origin
+            RESULT_VARIABLE _oR OUTPUT_VARIABLE _oO ERROR_QUIET)
+        if(_oR EQUAL 0)
+            string(STRIP "${_oO}" _oO)
+            if(_oO STREQUAL "${FC_GIT_REPOSITORY}")
+                set(_cloneValid TRUE)
             endif()
         endif()
-        list(APPEND _copyItems "${srcPath}")
-    endforeach()
+    endif()
+    if(NOT _cloneValid)
+        if(EXISTS "${cloneDir}")
+            FetchContent_Sparse_SafeRemove("${cloneDir}")
+        endif()
+        message(STATUS "FetchContent_Sparse(${contentName}): creating shared clone at ${cloneDir}")
+        # A `--filter=blob:none` partial clone: trees + commits now, blobs on demand.
+        # The clone persists, so this download happens only once.
+        FetchContent_Sparse_RunGit("clone" "${GIT_EXECUTABLE}" clone --no-checkout --filter=blob:none "${FC_GIT_REPOSITORY}" "${cloneDir}")
+    endif()
 
-    # 6) SYNC the destination: copy each fetched path in, updating files whose content
-    #    changed (file(COPY) leaves unchanged files alone, so a re-fetch is quick).
-    #    Local files that are not part of the fetch (e.g. generated test output) are
-    #    preserved, and deletions upstream do not propagate. Only when
-    #    FETCHCONTENT_SPARSE_CLEAR is set is the destination cleared first, giving a
-    #    true mirror; the clear goes through SafeRemove so it can never touch the
-    #    source root or anything above it.
+    # --- Bring the clone up to the requested revision ---------------------------
+    if(NOT _isHash)
+        # Tracked branch/tag: fetch its current tip (only new objects come down the
+        # wire).
+        FetchContent_Sparse_RunGit("fetch" "${GIT_EXECUTABLE}" -C "${cloneDir}" fetch origin "${FC_GIT_TAG}")
+    else()
+        # A pinned SHA: fetch it best-effort (works when reachable / allowed); the
+        # commit must otherwise already be present in the shared clone.
+        execute_process(
+            COMMAND "${GIT_EXECUTABLE}" -C "${cloneDir}" fetch origin "${FC_GIT_TAG}"
+            RESULT_VARIABLE _fh2 OUTPUT_QUIET ERROR_QUIET)
+        if(NOT _fh2 EQUAL 0)
+            message(STATUS "FetchContent_Sparse(${contentName}): could not fetch SHA '${FC_GIT_TAG}' from ${FC_GIT_REPOSITORY}; using it if already present in the shared clone.")
+        endif()
+    endif()
+
+    # Keep the object store tidy by consolidating any accumulated packs. `git gc
+    # --auto` is a no-op when the clone is already healthy, so this is cheap on the
+    # normal path.
+    FetchContent_Sparse_RunGit("gc" "${GIT_EXECUTABLE}" -C "${cloneDir}" gc --auto)
+
+    # Resolve the full commit for the diff, the copy and the stamp. For a tracked
+    # branch/tag this is exactly what we just fetched (FETCH_HEAD); for a pinned
+    # SHA it is the SHA itself. (After a `fetch origin <branch>` the local branch is
+    # not auto-updated, so FETCH_HEAD -- not the branch name -- is authoritative.)
+    if(NOT _isHash)
+        set(_resolveRef "FETCH_HEAD")
+    else()
+        set(_resolveRef "${FC_GIT_TAG}")
+    endif()
+    execute_process(
+        COMMAND "${GIT_EXECUTABLE}" -C "${cloneDir}" rev-parse "${_resolveRef}^{commit}"
+        RESULT_VARIABLE _rpR OUTPUT_VARIABLE _rpO)
+    if(NOT _rpR EQUAL 0)
+        FetchContent_Sparse_ReleaseLock("${lockFile}")
+        message(FATAL_ERROR "FetchContent_Sparse(${contentName}): '${FC_GIT_TAG}' could not be resolved to a commit in ${cloneDir}.")
+    endif()
+    string(STRIP "${_rpO}" _fullSha)
+
+    # --- Extract the requested content at <_fullSha> into the destination ------
+    # Fresh (no usable stamp) or forced CLEAR -> extract every requested path.
+    # Otherwise, if we know the commit this destination was last materialised at,
+    # extract only the files that changed since then (a SYNC: adds/updates files,
+    # never deletes them, so local extras in the tree are preserved).
     if(_clear)
         FetchContent_Sparse_SafeRemove("${FC_SOURCE_DIR}")
     endif()
     file(MAKE_DIRECTORY "${FC_SOURCE_DIR}")
-    file(COPY ${_copyItems} DESTINATION "${FC_SOURCE_DIR}")
 
-    # 7) Drop the temporary clone (including its .git); keep only the content.
-    FetchContent_Sparse_SafeRemove("${cloneDir}")
+    set(_skipCopy OFF)
+    set(_toArchive "${FC_GIT_SPARSE_CHECKOUT}")
+    if(NOT _clear AND NOT _refresh AND _lastSha)
+        # Only trust an incremental copy if the stored commit is still present in
+        # the shared clone; otherwise fall back to a full extract.
+        execute_process(
+            COMMAND "${GIT_EXECUTABLE}" -C "${cloneDir}" cat-file -e "${_lastSha}^{commit}"
+            RESULT_VARIABLE _cfR ERROR_QUIET)
+        if(_cfR EQUAL 0)
+            FetchContent_Sparse_ChangedFiles(
+                "${GIT_EXECUTABLE}" "${cloneDir}" "${_lastSha}" "${_fullSha}"
+                "${FC_GIT_SPARSE_CHECKOUT}" _changed _changedOk)
+            if(_changedOk)
+                if(_changed)
+                    set(_toArchive "${_changed}")   # incremental: only the changed files
+                else()
+                    set(_skipCopy ON)               # nothing changed: content is already correct
+                endif()
+            endif()
+        endif()
+    endif()
 
-    # 8) Record what we fetched (the exact commit) so future configures can skip.
-    file(MAKE_DIRECTORY "${binaryDir}")
-    file(WRITE "${stampFile}" "${FC_GIT_REPOSITORY}|${FC_GIT_TAG}|${_headSha}|${pathsJoined}")
+    if(_skipCopy)
+        message(STATUS "FetchContent_Sparse(${contentName}): no changes ${_lastSha}..${_fullSha}; content already up to date.")
+    else()
+        # Extract <_fullSha> for exactly the paths in _toArchive, preserving the
+        # repository's directory structure under the destination. Two steps (no
+        # shell pipe) so it works identically on Windows and Unix:
+        #   1. git archive -> a tar of just those paths at that commit (blob-lazy:
+        #      only the not-yet-present blobs come down the wire);
+        #   2. tar -x      -> expand into the destination (overwrites changed files).
+        set(_tarFile "${nameDir}/.fcs-${_destHash}.tar")
+        FetchContent_Sparse_RunGit(
+            "archive" "${GIT_EXECUTABLE}" -C "${cloneDir}" archive -o "${_tarFile}" "${_fullSha}" -- ${_toArchive})
+        execute_process(
+            COMMAND tar -x -f "${_tarFile}" -C "${FC_SOURCE_DIR}"
+            RESULT_VARIABLE  _txR
+            OUTPUT_QUIET
+            ERROR_VARIABLE   _txE)
+        if(NOT _txR EQUAL 0)
+            FetchContent_Sparse_ReleaseLock("${lockFile}")
+            message(STATUS "FetchContent_Sparse(${contentName}): `tar -x` failed (code ${_txR}).")
+            if(_txE)
+                message(STATUS "  ${_txE}")
+            endif()
+            message(FATAL_ERROR "FetchContent_Sparse(${contentName}): could not extract the sparse content into ${FC_SOURCE_DIR} (is `tar` available on PATH?).")
+        endif()
+        message(STATUS "FetchContent_Sparse(${contentName}): extracted ${_fullSha} -> ${FC_SOURCE_DIR}")
+    endif()
 
-    # 9) Register with the real FetchContent so FetchContent_MakeAvailable()
-    #    reports the dependency as already populated and does not re-download.
-    FetchContent_SetPopulated(${contentName}
-        SOURCE_DIR  "${FC_SOURCE_DIR}"
-        BINARY_DIR  "${binaryDir}")
+    # --- Record what we just materialised (per-destination stamp) --------------
+    set(_stamp "${FC_GIT_REPOSITORY}|${FC_GIT_TAG}|${_fullSha}|${pathsJoined}")
+    file(WRITE "${stampFile}" "${_stamp}")
 
-    message(STATUS "FetchContent_Sparse(${contentName}): populated ${_headSha} -> ${FC_SOURCE_DIR}")
+    # Hand the result back to the standard FetchContent machinery.
+    FetchContent_SetPopulated(${contentName} SOURCE_DIR "${FC_SOURCE_DIR}" BINARY_DIR "${binaryDir}")
+
+    # Release the lock (the content and stamp are now in a consistent state).
+    FetchContent_Sparse_ReleaseLock("${lockFile}")
 endfunction()
+
+
+
+
+
+
+

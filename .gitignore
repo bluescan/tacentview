@@ -6,6 +6,9 @@ build*/
 # This Images folder is fetched from tacentfixtures.
 /Images/
 
+# Local sparse-clone cache used by CMakeModules/FetchContent_Sparse.cmake.
+.fetch-sparse-cache/
+
 # Filetypes in directories.
 
 # Specific Files.
