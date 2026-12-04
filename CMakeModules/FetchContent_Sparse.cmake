@@ -664,29 +664,31 @@ function(FetchContent_Sparse_Declare contentName)
     if(_skipCopy)
         message(STATUS "FetchContent_Sparse(${contentName}): no changes ${_lastSha}..${_fullSha}; content already up to date.")
     else()
-        # Extract <_fullSha> for exactly the paths in _toArchive, preserving the
-        # repository's directory structure under the destination. Two steps (no
-        # shell pipe) so it works identically on Windows and Unix:
-        #   1. git archive -> a tar of just those paths at that commit (blob-lazy:
-        #      only the not-yet-present blobs come down the wire);
-        #   2. tar -x      -> expand into the destination (overwrites changed files).
-        set(_tarFile "${nameDir}/.fcs-${_destHash}.tar")
+        # Materialise <_fullSha> for exactly the paths in _toArchive, preserving the
+        # repository's directory structure under the destination, and WITHOUT a .git
+        # in the destination. We do this with git's own working-tree writer, pointed
+        # straight at the destination via --work-tree:
+        #
+        #     git -C <clone> --work-tree=<dest> checkout <sha> -- <path>...
+        #
+        # This is deliberately NOT the previous `git archive` + `tar -x`: on Windows
+        # the system tar (bsdtar/libarchive) corrupts non-ASCII filenames when
+        # extracting to disk, so a fixture whose name contains a non-ASCII character
+        # (e.g. a 'c-cedilla', U+00E7) would land under a mangled name -- possibly
+        # even with embedded NULs -- and any /utf-8 consumer that opens the
+        # correctly-named file would then fail to find it. Git writes filenames
+        # through the platform's wide-character APIs, so UTF-8 names are preserved
+        # on Windows, macOS and Unix alike. The blob-lazy clone still downloads only
+        # the not-yet-present blobs, and the destination keeps no .git (it stays in
+        # the shared clone).
+        #
+        # NB: ${_toArchive} is passed UNQUOTED on purpose. It holds a CMake
+        # ;-list of checkout paths; left unquoted, CMake expands it into one
+        # argv element per path. Quoting it ("${_toArchive}") would pass the
+        # whole list as a single mangled argument.
         FetchContent_Sparse_RunGit(
-            "archive" "${GIT_EXECUTABLE}" -C "${cloneDir}" archive -o "${_tarFile}" "${_fullSha}" -- ${_toArchive})
-        execute_process(
-            COMMAND tar -x -f "${_tarFile}" -C "${FC_SOURCE_DIR}"
-            RESULT_VARIABLE  _txR
-            OUTPUT_QUIET
-            ERROR_VARIABLE   _txE)
-        if(NOT _txR EQUAL 0)
-            FetchContent_Sparse_ReleaseLock("${lockFile}")
-            message(STATUS "FetchContent_Sparse(${contentName}): `tar -x` failed (code ${_txR}).")
-            if(_txE)
-                message(STATUS "  ${_txE}")
-            endif()
-            message(FATAL_ERROR "FetchContent_Sparse(${contentName}): could not extract the sparse content into ${FC_SOURCE_DIR} (is `tar` available on PATH?).")
-        endif()
-        message(STATUS "FetchContent_Sparse(${contentName}): extracted ${_fullSha} -> ${FC_SOURCE_DIR}")
+            "checkout" "${GIT_EXECUTABLE}" -C "${cloneDir}" --work-tree=${FC_SOURCE_DIR} checkout "${_fullSha}" -- ${_toArchive})
+        message(STATUS "FetchContent_Sparse(${contentName}): materialised ${_fullSha} -> ${FC_SOURCE_DIR}")
     endif()
 
     # --- Record what we just materialised (per-destination stamp) --------------
