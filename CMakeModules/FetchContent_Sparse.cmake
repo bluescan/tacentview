@@ -70,7 +70,13 @@
 #
 # Concurrent configures (e.g. two build trees of the same project) that share the
 # cache are serialised with a lock file around the shared clone + copy, so parallel
-# CMake invocations do not drive git against the same clone at once.
+# CMake invocations do not drive git against the same clone at once. The lock is
+# acquired with an atomic create (no PID, no helper process) and a concurrent
+# configure polls for it for a bounded 60 s. A lock whose mtime is older than a
+# ceiling (default 300 s = 5 min; -DFETCHCONTENT_SPARSE_LOCK_STALE_SEC=<sec>) is
+# treated as abandoned by a dead/hung configure and reclaimed. The holder also
+# refreshes the lock's mtime (a "heartbeat") after each git step, so a multi-step
+# hold is judged against its last progress, not its start.
 #
 # Revision (GIT_TAG) and auto-tracking:
 #   * branch (e.g. master) -> tracked: `git ls-remote` reports the current tip;
@@ -319,37 +325,40 @@ endfunction()
 # --- Concurrency lock -------------------------------------------------------
 # Acquire an exclusive, cross-platform lock (bounded wait) so that parallel CMake
 # configures that share a cache do not drive git against the same clone at once.
-# Emits TRUE when the lock is held, FALSE when it could not be obtained in time.
-# The lock is created atomically (PowerShell FileMode::CreateNew on Windows; the
-# shell noclobber `set -C` on Unix) and waited on for up to ~5 minutes.
-function(FetchContent_Sparse_AcquireLock lockFile outHeld)
+# `staleSec` is the reclaim ceiling (a lock whose mtime is older than this is
+# assumed abandoned and taken over); the wait below is a fixed 60 s. Emits TRUE
+# when the lock is held, FALSE when it could not be obtained. The lock is created
+# atomically (PowerShell FileMode::CreateNew on Windows; the shell noclobber
+# `set -C` on Unix) -- no PID, no helper process -- so it is portable. A lock left
+# behind by a configure that was cancelled, killed, or hit a fatal error before
+# releasing would otherwise block every later configure, hence the ceiling.
+function(FetchContent_Sparse_AcquireLock lockFile staleSec outHeld)
     set(${outHeld} FALSE PARENT_SCOPE)
 
-    # A lock is normally removed by its holder on every exit path, but a
-    # configure that is cancelled, killed, or hits a fatal error before releasing
-    # orphans the lock file. Without reclaim, one such orphan would block every
-    # later configure for the full wait below. So a lock OLDER than _staleMin
-    # minutes is treated as dead and reclaimed. This is deliberately conservative
-    # (well beyond even a large on-demand blob fetch + archive), so a genuinely
-    # live lock is never stolen.
-    set(_staleMin 60)
+    # Bounded wait: how long a concurrent configure polls for the lock to free up
+    # before giving up (the caller then fails the configure with a clear message).
+    set(_waitSec 60)
 
     if(WIN32)
         # ONE string, not a CMake list: quoting a list as "${_script}" would join
         # the fragments with ';' and a stray ';' between '}' and 'catch' makes
         # PowerShell reject the try/catch. ($-prefixed lowercase are literal in
-        # CMake; only ${lockFile} and ${_staleMin} are expanded.)
+        # CMake; only ${lockFile}, ${staleSec} and ${_waitSec} are expanded.)
+        # Reclaim: if the lock's mtime is older than staleSec, delete it and retry.
         set(_script
-            "$l='${lockFile}';$st=[TimeSpan]::FromMinutes(${_staleMin});$d=(Get-Date).AddSeconds(300);while($true){try{$h=[System.IO.File]::Open($l,'CreateNew');$h.Close();break}catch{try{if(((Get-Date)-(Get-Item -LiteralPath $l -ErrorAction Stop).LastWriteTime) -gt $st){Remove-Item -LiteralPath $l -Force}}catch{};if((Get-Date) -gt $d){exit 1};Start-Sleep -Milliseconds 250}}")
+            "$l='${lockFile}';$st=[TimeSpan]::FromSeconds(${staleSec});$d=(Get-Date).AddSeconds(${_waitSec});while($true){try{$h=[System.IO.File]::Open($l,'CreateNew');$h.Close();break}catch{try{if(((Get-Date)-(Get-Item -LiteralPath $l -ErrorAction Stop).LastWriteTime) -gt $st){Remove-Item -LiteralPath $l -Force}}catch{};if((Get-Date) -gt $d){exit 1};Start-Sleep -Milliseconds 250}}")
         execute_process(
             COMMAND powershell -NoProfile -ExecutionPolicy Bypass -Command "${_script}"
             RESULT_VARIABLE _r
         )
     else()
         # One-line sh script (single CMake string). `set -C` is the noclobber lock;
-        # `find -mmin +${_staleMin}` reclaims a lock older than the threshold.
+        # `find -mmin +${_staleMin}` reclaims a lock older than the ceiling. find
+        # only takes whole minutes, so express staleSec in minutes (round up).
+        math(EXPR _staleMin "(${staleSec} + 59) / 60")
+        math(EXPR _waitIters "${_waitSec} * 4")   # 60 s at 0.25 s polls
         set(_script
-            "l='${lockFile}'; i=0; while [ $i -lt 1200 ]; do if ( set -C; printf 'locked' > \"$l\" 2>/dev/null ); then exit 0; fi; if [ -n \"$(find \"$l\" -maxdepth 0 -mmin +${_staleMin} 2>/dev/null)\" ]; then rm -f \"$l\"; fi; i=$((i+1)); sleep 0.25; done; exit 1")
+            "l='${lockFile}'; i=0; while [ $i -lt ${_waitIters} ]; do if ( set -C; printf 'locked' > \"$l\" 2>/dev/null ); then exit 0; fi; if [ -n \"$(find \"$l\" -maxdepth 0 -mmin +${_staleMin} 2>/dev/null)\" ]; then rm -f \"$l\"; fi; i=$((i+1)); sleep 0.25; done; exit 1")
         execute_process(COMMAND /bin/sh -c "${_script}" RESULT_VARIABLE _r)
     endif()
 
@@ -361,6 +370,18 @@ endfunction()
 # Release the lock (remove the lock file). Idempotent.
 function(FetchContent_Sparse_ReleaseLock lockFile)
     file(REMOVE "${lockFile}")
+endfunction()
+
+# Refresh a HELD lock's "last touched" time so the stale ceiling is measured from
+# the holder's last progress, not from when it first acquired the lock. This is
+# the pure-CMake "heartbeat": it can only run at points CMake actually reaches
+# (between git steps -- CMake is single-threaded and execute_process is blocking),
+# so it keeps a multi-step holder's lock fresh even if the total hold would
+# otherwise exceed the ceiling. Re-writing the file updates its mtime; we own the
+# lock, so this is safe. (It cannot fire DURING the one long network fetch, which
+# is exactly why the ceiling still exists.)
+function(FetchContent_Sparse_TouchLock lockFile)
+    file(WRITE "${lockFile}" "locked")
 endfunction()
 
 # Sparse-checkout capable FetchContent_Declare. See the header for usage.
@@ -542,10 +563,23 @@ function(FetchContent_Sparse_Declare contentName)
     endif()
 
         # --- Update (shared clone + destination), serialised by the lock -----------
+    # Stale-lock ceiling (seconds): a lock untouched for longer than this is treated
+    # as left behind by a dead/hung configure and reclaimed. It must exceed the
+    # worst-case single `git fetch`/`clone`, or a legitimately slow download could
+    # be stolen by a concurrent configure. Default 300 s (5 min); override with
+    # -DFETCHCONTENT_SPARSE_LOCK_STALE_SEC=<sec>. (The bounded wait is fixed at 60 s.)
+    set(_lockStaleSec 300)
+    if(DEFINED FETCHCONTENT_SPARSE_LOCK_STALE_SEC AND FETCHCONTENT_SPARSE_LOCK_STALE_SEC)
+        set(_lockStaleSec "${FETCHCONTENT_SPARSE_LOCK_STALE_SEC}")
+    endif()
+    if(NOT _lockStaleSec MATCHES "^[0-9]+$" OR _lockStaleSec LESS 1)
+        set(_lockStaleSec 300)
+    endif()
+
     file(MAKE_DIRECTORY "${nameDir}")
-    FetchContent_Sparse_AcquireLock("${lockFile}" _lockHeld)
+    FetchContent_Sparse_AcquireLock("${lockFile}" "${_lockStaleSec}" _lockHeld)
     if(NOT _lockHeld)
-        message(FATAL_ERROR "FetchContent_Sparse(${contentName}): could not acquire the shared-clone lock '${lockFile}' within the timeout. Locks older than 60 minutes are reclaimed automatically; a fresher one is still held by a concurrent configure -- wait for it to finish, or if none is running, delete that file and retry.")
+        message(FATAL_ERROR "FetchContent_Sparse(${contentName}): could not acquire the shared-clone lock '${lockFile}' within 60 s. A lock untouched for more than ${_lockStaleSec}s (FETCHCONTENT_SPARSE_LOCK_STALE_SEC) is reclaimed automatically; a fresher one is still held by a concurrent configure -- wait for it to finish, or if none is running, delete that file and retry.")
     endif()
 
     # A sibling configure may have already brought this destination up to date
@@ -606,6 +640,7 @@ function(FetchContent_Sparse_Declare contentName)
         # demand -- one round-trip per file -- which is very slow on a high-latency
         # link; a shallow clone fetches exactly the commit we need in a single pack.)
         FetchContent_Sparse_RunGit("clone" "${GIT_EXECUTABLE}" clone --no-checkout --depth 1 "${FC_GIT_REPOSITORY}" "${cloneDir}")
+        FetchContent_Sparse_TouchLock("${lockFile}")   # heartbeat: progress made
     endif()
 
     # --- Bring the clone up to the requested revision ---------------------------
@@ -630,11 +665,13 @@ function(FetchContent_Sparse_Declare contentName)
             endif()
         endif()
     endif()
+    FetchContent_Sparse_TouchLock("${lockFile}")   # heartbeat: progress made
 
     # Keep the object store tidy by consolidating any accumulated packs. `git gc
     # --auto` is a no-op when the clone is already healthy, so this is cheap on the
     # normal path.
     FetchContent_Sparse_RunGit("gc" "${GIT_EXECUTABLE}" -C "${cloneDir}" gc --auto)
+    FetchContent_Sparse_TouchLock("${lockFile}")   # heartbeat: progress made
 
     # Resolve the full commit for the diff, the copy and the stamp. For a tracked
     # branch/tag this is exactly what we just fetched (FETCH_HEAD); for a pinned
@@ -713,6 +750,7 @@ function(FetchContent_Sparse_Declare contentName)
         # whole list as a single mangled argument.
         FetchContent_Sparse_RunGit(
             "checkout" "${GIT_EXECUTABLE}" -C "${cloneDir}" --work-tree=${FC_SOURCE_DIR} checkout "${_fullSha}" -- ${_toArchive})
+        FetchContent_Sparse_TouchLock("${lockFile}")   # heartbeat: progress made
         message(STATUS "FetchContent_Sparse(${contentName}): materialised ${_fullSha} -> ${FC_SOURCE_DIR}")
     endif()
 
