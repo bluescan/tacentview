@@ -448,7 +448,7 @@ function(FetchContent_Sparse_Declare contentName)
     # cache (and the same <name>) but write to different folders never clobber
     # each other's "I am at commit X" record.
     string(SHA1 _destHash "${FC_SOURCE_DIR}")
-    string(SUBSTRING _destHash 0 12 _destHash)
+    string(SUBSTRING "${_destHash}" 0 12 _destHash)
     set(stampFile "${nameDir}/.stamp-${_destHash}")
     set(lockFile  "${nameDir}/.lock")
 
@@ -731,7 +731,7 @@ function(FetchContent_Sparse_Declare contentName)
         # in the destination. We do this with git's own working-tree writer, pointed
         # straight at the destination via --work-tree:
         #
-        #     git -C <clone> --work-tree=<dest> checkout <sha> -- <path>...
+        #     git -C <clone> --work-tree=<dest> checkout <sha> -- ':(top)<path>'...
         #
         # This is deliberately NOT the previous `git archive` + `tar -x`: on Windows
         # the system tar (bsdtar/libarchive) corrupts non-ASCII filenames when
@@ -744,12 +744,25 @@ function(FetchContent_Sparse_Declare contentName)
         # blob of the target commit locally, and the destination keeps no .git (it
         # stays in the shared clone).
         #
-        # NB: ${_toArchive} is passed UNQUOTED on purpose. It holds a CMake
-        # ;-list of checkout paths; left unquoted, CMake expands it into one
-        # argv element per path. Quoting it ("${_toArchive}") would pass the
-        # whole list as a single mangled argument.
+        # Every pathspec is prefixed with the git pathspec prefix ":(top)" so it is
+        # matched relative to the TOP of the repository, independent of the process
+        # CWD. The prefix is REQUIRED here: --work-tree=<dest> points at a directory
+        # that is itself the work-tree of a DIFFERENT repository (e.g. tacentview,
+        # whose SOURCE_DIR is the tacentview source tree, which already has its own
+        # .git). Against such a foreign work-tree a bare relative pathspec such as
+        # 'Images' is resolved against the CWD and does not match -- git then fails
+        # with "pathspec 'Images' did not match any file(s) known to git". Anchoring
+        # each pathspec to the repo top with ":(top)" makes the checkout CWD-independent.
+        set(_specList "")
+        foreach(_specPath IN LISTS _toArchive)
+            list(APPEND _specList ":(top)${_specPath}")
+        endforeach()
+        # NB: ${_specList} is passed UNQUOTED on purpose. It holds a CMake ;-list of
+        # ":(top)-anchored" pathspecs; left unquoted, CMake expands it into one argv
+        # element per pathspec. Quoting it would pass the whole list as one mangled
+        # argument (and an empty list yields a plain whole-root checkout, as before).
         FetchContent_Sparse_RunGit(
-            "checkout" "${GIT_EXECUTABLE}" -C "${cloneDir}" --work-tree=${FC_SOURCE_DIR} checkout "${_fullSha}" -- ${_toArchive})
+            "checkout" "${GIT_EXECUTABLE}" -C "${cloneDir}" --work-tree=${FC_SOURCE_DIR} checkout "${_fullSha}" -- ${_specList})
         FetchContent_Sparse_TouchLock("${lockFile}")   # heartbeat: progress made
         message(STATUS "FetchContent_Sparse(${contentName}): materialised ${_fullSha} -> ${FC_SOURCE_DIR}")
     endif()
