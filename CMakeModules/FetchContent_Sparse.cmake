@@ -37,22 +37,29 @@
 # HOW THE DOWNLOAD IS CACHED (the point of this rewrite):
 #   Instead of deleting and re-cloning the repository on every configure (which
 #   re-downloads every blob and re-copies every file), the module keeps ONE
-#   persistent partial clone (`--filter=blob:none`) in a SHARED cache directory
-#   OUTSIDE the build tree and outside the destination:
-#   Every build variation of a project shares that clone, and all projects pointed
-#   at the same cache share it too. On each configure:
+#   persistent SHALLOW clone (`--depth 1`: a single commit, no history) in a SHARED
+#   cache directory OUTSIDE the build tree and outside the destination. Every build
+#   variation of a project shares that clone, and all projects pointed at the same
+#   cache share it too. On each configure:
 #
 #     1. `git ls-remote` reports the current tip (the only always-on network
 #        call; it just lists refs and downloads nothing).
 #     2. If that tip is the commit we last materialised for this destination and
 #        the content is present, we are up to date: no download, no copy, done.
-#     3. Otherwise we `git fetch` the ref (only new objects come down the wire),
-#        materialise the requested paths at the new tip (a fetch brings down only
-#        the new objects), and copy ONLY the changed files into the destination.
+#     3. Otherwise we `git fetch --depth 1` the ref (just that one commit and its
+#        objects come down the wire -- no history), then materialise the requested
+#        paths at the new tip from the local object store.
 #
-#   Net effect: the big fixture blobs download ONCE; a re-configure with no
-#   upstream change is a fast no-op; a re-configure after a change downloads and
-#   copies only what changed.
+#   Why shallow (and not a partial `--filter=blob:none` clone): a partial clone
+#   keeps every commit but fetches each file's blob ON DEMAND -- one round-trip per
+#   blob -- which is very slow on a high-latency link. A `--depth 1` clone fetches
+#   exactly the commit we materialise (all of its blobs in one pack, no history),
+#   which is both less data and far fewer round-trips. We never need the history,
+#   so a shallow clone is strictly enough.
+#
+#   Net effect: a re-configure with no upstream change is a fast no-op; a
+#   re-configure after a change fetches one commit and re-materialises only the
+#   requested paths.
 #
 # Where the cache lives:
 #   Default:   <source tree>/.fetch-sparse-cache/<name>/
@@ -563,11 +570,14 @@ function(FetchContent_Sparse_Declare contentName)
     endif()
 
     # --- Ensure the persistent clone exists and belongs to this repo -----------
-    # A valid clone has a .git and an origin URL matching the requested repository.
-    # It is a `--filter=blob:none` partial clone: trees and commits are stored and
-    # blobs are fetched on demand (by `git archive`), so we only download the
-    # objects we actually materialise. This is the ONLY place a clone is created or
-    # removed.
+    # A valid clone has an origin URL matching the requested repository and is NOT a
+    # `--filter=blob:none` partial clone (a partial clone sets `promisor = true` for
+    # its origin; a shallow or full clone does not). A clone left behind by an older
+    # revision of this module was such a partial clone; the check below rejects it so
+    # it is re-created as a `--depth 1` SHALLOW clone and the faster download path is
+    # actually used. (A plain full clone is accepted too -- it is simply shallow-
+    # fetched on first use, which is fine.) This is the ONLY place a clone is created
+    # or removed.
     set(_cloneValid FALSE)
     if(EXISTS "${cloneDir}/.git")
         execute_process(
@@ -576,7 +586,13 @@ function(FetchContent_Sparse_Declare contentName)
         if(_oR EQUAL 0)
             string(STRIP "${_oO}" _oO)
             if(_oO STREQUAL "${FC_GIT_REPOSITORY}")
-                set(_cloneValid TRUE)
+                execute_process(
+                    COMMAND "${GIT_EXECUTABLE}" -C "${cloneDir}" config --get remote.origin.promisor
+                    RESULT_VARIABLE _pR OUTPUT_VARIABLE _pO ERROR_QUIET)
+                string(STRIP "${_pO}" _pO)
+                if(NOT _pO STREQUAL "true")
+                    set(_cloneValid TRUE)
+                endif()
             endif()
         endif()
     endif()
@@ -585,24 +601,33 @@ function(FetchContent_Sparse_Declare contentName)
             FetchContent_Sparse_SafeRemove("${cloneDir}")
         endif()
         message(STATUS "FetchContent_Sparse(${contentName}): creating shared clone at ${cloneDir}")
-        # A `--filter=blob:none` partial clone: trees + commits now, blobs on demand.
-        # The clone persists, so this download happens only once.
-        FetchContent_Sparse_RunGit("clone" "${GIT_EXECUTABLE}" clone --no-checkout --filter=blob:none "${FC_GIT_REPOSITORY}" "${cloneDir}")
+        # A `--depth 1` SHALLOW clone: the tip commit + its full object set, with no
+        # history. (A partial `--filter=blob:none` clone would fetch each blob on
+        # demand -- one round-trip per file -- which is very slow on a high-latency
+        # link; a shallow clone fetches exactly the commit we need in a single pack.)
+        FetchContent_Sparse_RunGit("clone" "${GIT_EXECUTABLE}" clone --no-checkout --depth 1 "${FC_GIT_REPOSITORY}" "${cloneDir}")
     endif()
 
     # --- Bring the clone up to the requested revision ---------------------------
     if(NOT _isHash)
-        # Tracked branch/tag: fetch its current tip (only new objects come down the
-        # wire).
-        FetchContent_Sparse_RunGit("fetch" "${GIT_EXECUTABLE}" -C "${cloneDir}" fetch origin "${FC_GIT_TAG}")
+        # Tracked branch/tag: shallow-fetch its current tip (just that one commit and
+        # its objects come down the wire -- no history).
+        FetchContent_Sparse_RunGit("fetch" "${GIT_EXECUTABLE}" -C "${cloneDir}" fetch --depth 1 origin "${FC_GIT_TAG}")
     else()
-        # A pinned SHA: fetch it best-effort (works when reachable / allowed); the
-        # commit must otherwise already be present in the shared clone.
+        # A pinned SHA: shallow-fetch it best-effort (works when the SHA is reachable
+        # and the server allows a shallow-by-SHA request); if that is rejected, fall
+        # back to a plain fetch; the commit must otherwise already be present in the
+        # shared clone.
         execute_process(
-            COMMAND "${GIT_EXECUTABLE}" -C "${cloneDir}" fetch origin "${FC_GIT_TAG}"
-            RESULT_VARIABLE _fh2 OUTPUT_QUIET ERROR_QUIET)
-        if(NOT _fh2 EQUAL 0)
-            message(STATUS "FetchContent_Sparse(${contentName}): could not fetch SHA '${FC_GIT_TAG}' from ${FC_GIT_REPOSITORY}; using it if already present in the shared clone.")
+            COMMAND "${GIT_EXECUTABLE}" -C "${cloneDir}" fetch --depth 1 origin "${FC_GIT_TAG}"
+            RESULT_VARIABLE _fh1 OUTPUT_QUIET ERROR_QUIET)
+        if(NOT _fh1 EQUAL 0)
+            execute_process(
+                COMMAND "${GIT_EXECUTABLE}" -C "${cloneDir}" fetch origin "${FC_GIT_TAG}"
+                RESULT_VARIABLE _fh2 OUTPUT_QUIET ERROR_QUIET)
+            if(NOT _fh2 EQUAL 0)
+                message(STATUS "FetchContent_Sparse(${contentName}): could not fetch SHA '${FC_GIT_TAG}' from ${FC_GIT_REPOSITORY}; using it if already present in the shared clone.")
+            endif()
         endif()
     endif()
 
@@ -678,9 +703,9 @@ function(FetchContent_Sparse_Declare contentName)
         # even with embedded NULs -- and any /utf-8 consumer that opens the
         # correctly-named file would then fail to find it. Git writes filenames
         # through the platform's wide-character APIs, so UTF-8 names are preserved
-        # on Windows, macOS and Unix alike. The blob-lazy clone still downloads only
-        # the not-yet-present blobs, and the destination keeps no .git (it stays in
-        # the shared clone).
+        # on Windows, macOS and Unix alike. The shallow clone already holds every
+        # blob of the target commit locally, and the destination keeps no .git (it
+        # stays in the shared clone).
         #
         # NB: ${_toArchive} is passed UNQUOTED on purpose. It holds a CMake
         # ;-list of checkout paths; left unquoted, CMake expands it into one
