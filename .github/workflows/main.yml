@@ -27,13 +27,15 @@ jobs:
     # Steps represent a sequence of tasks that will be executed as part of the job
     steps:
     # Checks-out your repository under $GITHUB_WORKSPACE, so your job can access it.
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v6
 
     # Build using CMake
     # NMake generator really slow. Lacks parallel build.
     # Ninja and 'Visual Studio 17 2022' both slow compared to Ubuntu build.
     # msvc-dev-cmd needed so old gnu compiler not used. Want latest msvc on windows.
-    - uses: ilammy/msvc-dev-cmd@v1
+    - uses: TheMrMilchmann/setup-msvc-dev@v4
+      with:
+        arch: x64
     - name: Build Windows CMake Ninja MSVC
       run: |
         echo '*** CMake Configure ***'
@@ -49,7 +51,7 @@ jobs:
   Ubuntu_CM_NI_CL:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v6
     - name: Build Ubuntu CMake Ninja Clang
       run: |
         echo '*** Configuring CMake ***'
