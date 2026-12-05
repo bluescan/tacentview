@@ -63,8 +63,8 @@ FetchContent_Declare(
 	tacent
 	GIT_REPOSITORY https://github.com/bluescan/tacent.git
 	# GIT_TAG 427148035700741ec2a48bccd16aeb6bcdbbc150
-	# GIT_TAG v0.8.19
-	GIT_TAG "master"
+	GIT_TAG v0.8.20
+	# GIT_TAG "master"
 	FIND_PACKAGE_ARGS NAMES tacent
 )
 FetchContent_MakeAvailable(tacent)
