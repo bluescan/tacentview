@@ -761,8 +761,20 @@ function(FetchContent_Sparse_Declare contentName)
         # ":(top)-anchored" pathspecs; left unquoted, CMake expands it into one argv
         # element per pathspec. Quoting it would pass the whole list as one mangled
         # argument (and an empty list yields a plain whole-root checkout, as before).
+        #
+        # -c core.autocrlf=false tells git to write the stored bytes verbatim (no
+        # CRLF<->LF translation) for THIS checkout. It is load-bearing: the fixtures
+        # must be byte-exact. On a host where core.autocrlf resolves to true/system
+        # (e.g. a Windows CI runner), git would otherwise rewrite any NUL-free "text"
+        # file to CRLF when materialising into a foreign --work-tree whose own tree
+        # does not supply a `* -text` gitattribute -- corrupting e.g. UTF8.txt
+        # (323->327 bytes) while the NUL-bearing UTF16/32 files pass untouched. That
+        # is why only the UTF-8 identity check fails on Windows. The `* -text`
+        # attribute lives in the SOURCE repo, but a --work-tree checkout consults the
+        # DESTINATION tree for attributes, so we disable translation on the command
+        # line rather than relying on the source repo's .gitattributes.
         FetchContent_Sparse_RunGit(
-            "checkout" "${GIT_EXECUTABLE}" -C "${cloneDir}" --work-tree=${FC_SOURCE_DIR} checkout "${_fullSha}" -- ${_specList})
+            "checkout" "${GIT_EXECUTABLE}" -C "${cloneDir}" -c core.autocrlf=false --work-tree=${FC_SOURCE_DIR} checkout "${_fullSha}" -- ${_specList})
         FetchContent_Sparse_TouchLock("${lockFile}")   # heartbeat: progress made
         message(STATUS "FetchContent_Sparse(${contentName}): materialised ${_fullSha} -> ${FC_SOURCE_DIR}")
     endif()
