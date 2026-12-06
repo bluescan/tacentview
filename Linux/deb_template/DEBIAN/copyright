@@ -4,7 +4,7 @@ Upstream-Contact: Tristan Grimmer <bluescan@users.noreply.github.com>
 Source: https://github.com/bluescan
 
 Files: *
-Copyright: 2020-2024 Tristan Grimmer <bluescan@users.noreply.github.com>
+Copyright: 2020-2026 Tristan Grimmer <bluescan@users.noreply.github.com>
 License: ISC
 
 License: ISC
@@ -21,4 +21,3 @@ License: ISC
  LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
  OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
  PERFORMANCE OF THIS SOFTWARE.
-

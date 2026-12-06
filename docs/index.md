@@ -48,7 +48,7 @@ There are two main modes in which _Tacent View_ may be used: **GUI** and **CLI**
 ---
 ## Image Formats
 
-Loads: _TGA PNG/APNG JPG JXL GIF WEBP QOI DDS PVR KTX/KTX2 ASTC/ASC PKM EXR HEIC AVIF HDR/RGB BMP ICO TIF/TIFF_
+Loads: _TGA PNG/APNG JPG JXL GIF WEBP QOI DDS PVR KTX/KTX2 ASTC/ASC PKM EXR HEIC AVIF HDR/RGB BMP ICO TIF/TIFF SVG_
 
 Saves: _TGA PNG/APNG JPG JXL GIF WEBP QOI BMP TIF/TIFF_
 
@@ -60,8 +60,9 @@ Animates: _GIF WEBP APNG TIF/TIFF JXL_
 * Image quantization.
 * High quality image rotations including lossless JPG transformations.
 * Live rotation preview.
-* Viewing meta-data stored inside images (EXIF data in JPG files).
-* Compensating for meta-data orientation.
+* Viewing meta-data stored inside images. Supports EXIF and XMP data in JPG, HEIC, AVIF, PNG, TIFF, WEBP, and SVG files.
+* Optional compensation for meta-data orientation.
+* Lossless transforms for lossy formats where supported (JPG, HEIC, AVIF).
 * Fast thumbnail viewer that supports sorting by file properties as well as meta-data.
 * Slideshow mode at speeds anywhere between 60fps to multiple minutes per slide.
 * Slideshow ordering based on any sort-criteria. e.g. Order by latitude or longitude, etc.

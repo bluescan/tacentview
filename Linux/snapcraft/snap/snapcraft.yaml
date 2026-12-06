@@ -5,7 +5,7 @@ adopt-info: tacentview
 summary: An immediate mode GUI image viewer.
 description: |
   An image and texture viewer for tga, png, apng, exr, dds, pvr, ktx, ktx2, astc, pkm, qoi, gif, hdr,
-  jpg, tif, ico, webp, and bmp files. Uses Dear ImGui and the Tacent library. Features correct handling
+  jpg, jxl, tif, heic, avif, ico, webp, svg, and bmp files. Uses Dear ImGui and the Tacent library. Features correct handling
   of alpha channels, basic editing, colour quantization, flip-book generation, levels, raw data import,
   cropping, scaling/resizing, channel masking, cube/mip-map display, creation of animated images and a
   full-featured command-line interface for batch processing.
