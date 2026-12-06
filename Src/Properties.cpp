@@ -768,13 +768,16 @@ void Viewer::ShowPropertiesWindow(bool* popen)
 			);
 
 			// Manual exposure only applies when Auto Exposure is set to 'None'.
-			bool autoExposureOn = (CurrImage->LoadParams_HDR.Flags & (tImageHDR::LoadFlag_AutoExposureMean | tImageHDR::LoadFlag_AutoExposureWhite)) != 0;
-			ImGui::SetNextItemWidth(itemWidth);
-			if (!autoExposureOn && ImGui::InputInt("Exposure", &CurrImage->LoadParams_HDR.Exposure, 1, 4, 0))
-				reloadChanges = true;
-			ImGui::SameLine();
-			Gutil::HelpMark("Exposure adjustment [-24, 24] (stops, x2 each). Hold Ctrl to speedup. Greyed out while Auto Exposure is not 'None'.");
-			tMath::tiClamp(CurrImage->LoadParams_HDR.Exposure, -24, 24);
+			bool noAutoExposure = (CurrImage->LoadParams_HDR.Flags & (tImageHDR::LoadFlag_AutoExposureMean | tImageHDR::LoadFlag_AutoExposureWhite)) == 0;
+			if (noAutoExposure)
+			{
+				ImGui::SetNextItemWidth(itemWidth);
+				if (ImGui::InputInt("Exposure", &CurrImage->LoadParams_HDR.Exposure, 1, 4, 0))
+					reloadChanges = true;
+				ImGui::SameLine();
+				Gutil::HelpMark("Exposure adjustment [-24, 24] (stops, x2 each). Hold Ctrl to speedup. Greyed out while Auto Exposure is not 'None'.");
+				tMath::tiClamp(CurrImage->LoadParams_HDR.Exposure, -24, 24);
+			}
 
 			// The GetWindowContentRegionMax is OK here since width was fixed to a specific size before the Begin call.
 			ImGui::SetCursorPosX(ImGui::GetWindowContentRegionMax().x - itemWidth);
