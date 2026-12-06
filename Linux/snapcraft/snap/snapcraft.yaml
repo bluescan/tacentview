@@ -1,23 +1,31 @@
 name: tacentview
-base: core24
+base: core26
 # The version is parsed from Version.cmake.h using adopt-info. The version format is Major.Minor.Revision.
 adopt-info: tacentview
+title: Tacent View
+# TODO: prefer a direct maintainer email if you have one you're happy to publish.
+contact: https://github.com/bluescan/tacentview
+website: https://bluescan.github.io/tacentview
+source-code: https://github.com/bluescan/tacentview
+issues: https://github.com/bluescan/tacentview/issues
+license: ISC
 summary: An immediate mode GUI image viewer.
 description: |
-  An image and texture viewer for tga, png, apng, exr, dds, pvr, ktx, ktx2, astc, pkm, qoi, gif, hdr,
-  jpg, jxl, tif, heic, avif, ico, webp, svg, and bmp files. Uses Dear ImGui and the Tacent library. Features correct handling
-  of alpha channels, basic editing, colour quantization, flip-book generation, levels, raw data import,
-  cropping, scaling/resizing, channel masking, cube/mip-map display, creation of animated images and a
-  full-featured command-line interface for batch processing.
+  An image and texture viewer for tga, png, apng, exr, dds, pvr, ktx, ktx2, astc, pkm, qoi, gif, hdr, jpg, jxl, tif,
+  heic, avif, ico, webp, svg, and bmp files. Uses Dear ImGui and the Tacent library. Features correct handling of alpha
+  channels, basic editing, colour quantization, flip-book generation, levels, raw data import, cropping,
+  scaling/resizing, channel masking, cube/mip-map display, creation of animated images and a full-featured command-line
+  interface for batch processing.
 grade: stable       # Use either devel or stable.
 confinement: strict # Use either devmode or strict.
 platforms:
   amd64:
 apps:
   tacentview:
-    command: desktop-launch $SNAP/tacentview
+    command: tacentview
     plugs:
     - x11
+    - wayland
     - opengl
     - home
     - removable-media
@@ -25,11 +33,29 @@ apps:
 parts:
   tacentview:
     stage-packages:
-      - libgl1
-      - libgl1-mesa-dri
-      - libglu1-mesa
+      # Client libs the binary hard-links (DT_NEEDED).
       - libx11-6
-      # - libglx0
+      - libxcb1
+      - libwayland-client0
+      # OpenGL at runtime. TacentView loads GL via dlopen (GLFW -> GLX, and
+      # GLAD -> dlopen("libGL.so.1")), so these are NOT in DT_NEEDED. The
+      # core26 base ships NO GL libs at all, and the classic `opengl` plug
+      # only grants /dev/dri access -- on a core26 base it does NOT deliver
+      # the GL client libs to the app's dlopen (verified: "GLX: Failed to
+      # load GLX" with no libGL.so.1/libGLX.so.0 visible to the snap). So we
+      # stage the gVND client libs (libGL.so.1 / libGLX.so.0 / libEGL.so.1)
+      # plus the Mesa DRI driver (the real GL implementation the client
+      # dispatches to). This is the known-working, self-contained GL stack.
+      #   libgl1         -> libGL.so.1 (pulls libglx0 -> libGLX.so.0, libglvnd0)
+      #   libegl1        -> libEGL.so.1 (Wayland/EGL path)
+      #   libgl1-mesa-dri-> /usr/lib/dri/*.so (GL implementation)
+      # Trade-off: this re-introduces a few snapcraft "gpu"/"unused-library"
+      # lint WARNINGS. A working window is worth more than a lint-clean build;
+      # bundling GL here is a deliberate, documented choice (core26 ships no GL
+      # and the app genuinely dlopens libGL.so.1 at runtime).
+      - libgl1
+      - libegl1
+      - libgl1-mesa-dri
     plugin: cmake
     source: https://github.com/bluescan/tacentview.git
     # Handy for iterating src changes locally.
@@ -56,18 +82,3 @@ parts:
       cp ../stage/root/parts/tacentview/build/ViewerInstall/tacentview tacentview
       mkdir -p Assets
       cp ../stage/root/parts/tacentview/build/ViewerInstall/Assets/* Assets/
-    after:
-      - desktop-glib-only
-
-  desktop-glib-only:
-    source: https://github.com/ubuntu/snapcraft-desktop-helpers.git
-    source-subdir: glib-only
-    plugin: make
-    build-packages:
-      - libglib2.0-dev
-    stage-packages:
-      - libglib2.0-bin
-    override-prime: |
-      echo OverridePrimeDesktop
-      craftctl default
-      cp ../stage/bin/desktop-launch desktop-launch
