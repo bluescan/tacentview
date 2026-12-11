@@ -89,8 +89,11 @@ public:
 	bool FramePlayLooping				= true;
 	int FrameNum						= 0;
 
+	// These calls are fast if the image is already loaded and not dirty (not modified).
+	// If the image IS dirty, these calls will reload the image.
 	bool Load(const tString& filename, bool loadParamsFromConfig = true);
 	bool Load(bool loadParamsFromConfig = true);																		// Load into main memory.
+
 	bool IsLoaded() const																								{ return (Pictures.Count() > 0); }
 
 	// These are structs used for specifying parameters when saving. Different image types support different

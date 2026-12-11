@@ -881,6 +881,14 @@ void Viewer::ShowPropertiesWindow(bool* popen)
 					"  0 = opaque. 1 = transparent."
 				);
 
+				#ifdef SWIZZLE_POST_LOAD
+				// WIP
+				static bool doswizzle = false;
+				ImGui::SetNextItemWidth(itemWidth);
+				if (ImGui::Checkbox("Do Swizzle RG", &doswizzle))
+					reloadChanges = true;
+				#endif
+
 				// The GetWindowContentRegionMax is OK here since width was fixed to a specific size before the Begin call.
 				ImGui::SetCursorPosX(ImGui::GetWindowContentRegionMax().x - itemWidth);
 				if (ImGui::Button("Reset", tVector2(itemWidth, 0.0f)))
@@ -891,8 +899,14 @@ void Viewer::ShowPropertiesWindow(bool* popen)
 
 				if (reloadChanges)
 				{
-					CurrImage->Unload();
+					CurrImage->Unload(true);
 					CurrImage->Load();
+					#ifdef SWIZZLE_POST_LOAD
+					if (doswizzle)
+						CurrImage->Swizzle(tComp::G, tComp::R);
+					else
+						CurrImage->Swizzle();
+					#endif
 				}
 				fileTypeSectionDisplayed = true;
 			}

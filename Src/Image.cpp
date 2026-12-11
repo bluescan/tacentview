@@ -162,23 +162,27 @@ bool Image::Load(const tString& filename, bool loadParamsFromConfig)
 
 bool Image::Load(bool loadParamsFromConfig)
 {
+	if (Filetype == tFileType::Unknown)
+		return false;
+
 	if (IsLoaded() && !Dirty)
 	{
 		LoadedTime = tSystem::tGetTime();
 		return true;
 	}
 
-	if (Filetype == tFileType::Unknown)
-		return false;
+	// At this point we are either not loaded or dirty. If we are dirty we need to unload as we have decided the
+	// behaviour when loading an image that is dirty is to reload, losing the dirty flag.
+	if (Dirty)
+		Unload(true);
 
-	// If the type is a png file, we may actually be dealing with an apng file inside.
-	// It is more efficient to only use the apng loader if we need to (even though it will
-	// handle non apng files). To this end, we modify the filetype used for loading if necessary.
-	// Note also that from the outside, we only determine the type from the extension. The 
-	// IsAnimatedPNG call is quite expensive -- it needs to load part of the fileinto memory,
-	// not something we want to do before actually loading an image. If DetectAPNGInsidePNG is
-	// false, the PNG loader will always be used for .png files even if they have an apng inside.
-	// The designers of apng made the format backwards compatible with single-frame png loaders.
+	// If the type is a png file, we may actually be dealing with an apng file inside. It is more efficient to only use
+	// the apng loader if we need to (even though it will handle non apng files). To this end, we modify the filetype
+	// used for loading if necessary. Note also that from the outside, we only determine the type from the extension.
+	// The IsAnimatedPNG call is quite expensive -- it needs to load part of the fileinto memory, not something we want
+	// to do before actually loading an image. If DetectAPNGInsidePNG is false, the PNG loader will always be used for
+	// .png files even if they have an apng inside. The designers of apng made the format backwards compatible with
+	// single-frame png loaders.
 	Config::ProfileData& profile = Config::GetProfileData();
 	tSystem::tFileType loadingFiletype = Filetype;
 	bool detectAPNGInsidePNG = loadParamsFromConfig ? profile.DetectAPNGInsidePNG : LoadParams_DetectAPNGInsidePNG;
@@ -190,6 +194,7 @@ bool Image::Load(bool loadParamsFromConfig)
 	Info.AlphaMode			= tAlphaMode::Unspecified;
 	Info.ChannelType		= tChannelType::Unspecified;
 	bool success = false;
+	tAssert(Pictures.IsEmpty());
 
 	switch (loadingFiletype)
 	{
@@ -1208,12 +1213,13 @@ bool Image::Unload(bool force)
 
 	Unbind();
 	AltPicture.Clear();
-	AltPictureEnabled = false;
-	AltPictureTyp = AltPictureType::None;
+	AltPictureEnabled	= false;
+	AltPictureTyp		= AltPictureType::None;
 	Pictures.Clear();
-	Info.MemSizeBytes = 0;
+	Info.MemSizeBytes	= 0;
 
-	LoadedTime = -1.0f;
+	LoadedTime			= -1.0f;
+	ClearDirty();
 	return true;
 }
 
