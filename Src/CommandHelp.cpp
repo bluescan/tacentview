@@ -544,6 +544,17 @@ If you want a grey-scale based on intensity, use the channel operation above.
 },
 
 {
+u8"Swizzle Create a Heat Map of Transparency",
+u8"tacentview -ca --op swizzle[P001]",
+u8R"EXAMPLE(
+Uses the 'one minus' component indicators. These are MNOP and correspond to
+1-red, 1-green, 1-blue, and 1-alpha. P001 places 1-alpha (the transparency) in
+the new red channel and sets the alpha to opaque. With G and B at 0, this image
+becomes a 'heat map' of transparency.
+)EXAMPLE"
+},
+
+{
 u8"Extract All Frames",
 u8"tacentview -ck --op extract -i apng -o bmp --outBMP bpp=auto",
 u8R"EXAMPLE(
@@ -1313,12 +1324,14 @@ R"OPERATIONS020(
   and swap, duplicate, clear or set them. You can basically take the existing
   channels and rearrange them as you see fit.
   rgba: This is the destination mapping used by the swizzle. It is always in
-        the order RGBA. It is made of the characters R, G, B, A, 0, 1, and *.
-        The characters are case-insensitive so r, g, b, and a may also be used.
-        The asterisk means automatic channel selection. 0 means the channel is
-        set to 0 for all pixels. 1 means the channel is set to full for all
-        pixels. R means the destiniation channel is taken from the original red
-        channel. Similarly for G, B, and A. You do not need to specify all four
+        the order RGBA. It is made of chars R, G, B, A, M, N, O, P, 0, 1,
+        and *. The characters are case-insensitive so r, g, b, a, m, n, o, p
+        may also be used. The asterisk means automatic channel selection. 0
+        means the channel is set to 0 for all pixels. 1 means the channel is
+        set to full for all pixels. R means the destiniation channel is taken
+        from the original red channel. Similarly for G, B, and A. M means the
+        destination channel is computed as 1-R with R going from 0 to 1.
+        Similarly for N, O, and P. You do not need to specify all four
         characters if you want the remaining ones to be defaulted to their
         corresponding source channel. This is what the asterisk does.
         The default is **** which is the same as RGBA, both of which leave the
@@ -1333,6 +1346,9 @@ R"OPERATIONS020(
   Example 3: --op swizzle[0] clears the red channel. Same as [0GBA] and [0***]
   Example 4: --op swizzle[GGG1] places the original green channel in the new
   red, green and blue channels. It also sets the alpha to full (opaque).
+  Example 5: --op swizzle[P001] places 1-alpha (the transparency) in the new
+  red channel and sets the alpha to opaque. With G and B at 0, this image
+  becomes a 'heat map' of transparency.
 
 --op extract[frms*,sdir*,base*]
   Extracts frames from a multiframe or animated image. Specify the frame

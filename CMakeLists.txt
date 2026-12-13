@@ -62,9 +62,9 @@ option(TACENT_ENABLE_HEIF "Build Tacent With LibHEIF Support (HEIC/AVIF)" On)
 FetchContent_Declare(
 	tacent
 	GIT_REPOSITORY https://github.com/bluescan/tacent.git
+	GIT_TAG master
+	# GIT_TAG v0.8.20
 	# GIT_TAG 427148035700741ec2a48bccd16aeb6bcdbbc150
-	GIT_TAG v0.8.20
-	# GIT_TAG "master"
 	FIND_PACKAGE_ARGS NAMES tacent
 )
 FetchContent_MakeAvailable(tacent)
@@ -85,8 +85,8 @@ message(STATUS "Viewer -- tacent_SOURCE_DIR: ${tacent_SOURCE_DIR}")
 FetchContent_Sparse_Declare(
 	tacentimagefixtures
 	GIT_REPOSITORY https://github.com/bluescan/tacentfixtures.git
-	# GIT_TAG master
-	GIT_TAG 0f809e212457a66fc831c10b5439ebf8bb9f2a3d
+	GIT_TAG master
+	# GIT_TAG 0f809e212457a66fc831c10b5439ebf8bb9f2a3d
 	GIT_SPARSE_CHECKOUT Images
 	SOURCE_DIR ${CMAKE_SOURCE_DIR}
 )

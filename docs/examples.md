@@ -272,6 +272,13 @@ tacentview -ca --op swizzle[GGG1]
 There is no restriction on repeating colour components. That is, swizzle is not restricted to permutations. Here the original green channel is placed in the RGB channels and the alpha (usually interpreted as opacity) is set to full. This will generate a grey-scale image based only on the original green channel. If you want a grey-scale based on intensity, use the channel operation above.\
 \
 \
+**Example {% increment egnum %} - Swizzle Create a Heat Map of Transparency**
+```
+tacentview -ca --op swizzle[P001]
+```
+Uses the 'one minus' component indicators. These are MNOP and correspond to 1-red, 1-green, 1-blue, and 1-alpha. P001 places 1-alpha (the transparency) in the new red channel and sets the alpha to opaque. With G and B at 0, this image becomes a 'heat map' of transparency.\
+\
+\
 **Example {% increment egnum %} - Extract All Frames**
 ```
 tacentview -ck --op extract -i apng -o bmp --outBMP bpp=auto

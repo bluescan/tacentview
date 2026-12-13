@@ -1639,16 +1639,10 @@ void Image::Spread(tComp channel)
 
 void Image::Swizzle(tComp R, tComp G, tComp B, tComp A)
 {
-	if (tIsMatrixComponent(R) || tIsMatrixComponent(G) || tIsMatrixComponent(B) || tIsMatrixComponent(A))
+	if ((!tIsColourComponent(R) && !tIsSpecialComponent(R)) || (!tIsColourComponent(G) && !tIsSpecialComponent(G)) || (!tIsColourComponent(B) && !tIsSpecialComponent(B)) || (!tIsColourComponent(A) && !tIsSpecialComponent(A)))
 		return;
 
-	tString channelsStr =
-		tString(tGetComponentName(R)) +
-		tString(tGetComponentName(G)) +
-		tString(tGetComponentName(B)) +
-		tString(tGetComponentName(A));
-
-	tString desc; tsPrintf(desc, "Swizzle %s", channelsStr.Chr());
+	tString desc; tsPrintf(desc, "Swizzle (%s,%s,%s,%s)", tGetComponentName(R), tGetComponentName(G), tGetComponentName(B), tGetComponentName(A));
 	PushUndo(desc);
 
 	for (tPicture* picture = Pictures.First(); picture; picture = picture->Next())

@@ -1504,7 +1504,7 @@ Command::OperationSwizzle::OperationSwizzle(const tString& argsStr)
 		currArg = args.First();
 		tString swizzle = *currArg;
 		int len = swizzle.Length();
-		
+
 		char rs = (len >= 1) ? swizzle[0] : '\0';
 		char gs = (len >= 2) ? swizzle[1] : '\0';
 		char bs = (len >= 3) ? swizzle[2] : '\0';
@@ -1530,7 +1530,11 @@ tComp Command::OperationSwizzle::CharToComp(char cs)
 		case 'A': case 'a':		return tComp::A;
 		case '*':				return tComp::Auto;
 		case '0':				return tComp::Zero;
-		case '1':				return tComp::Full;
+		case '1':				return tComp::One;
+		case 'M': case 'm':		return tComp::OmR;
+		case 'N': case 'n':		return tComp::OmG;
+		case 'O': case 'o':		return tComp::OmB;
+		case 'P': case 'p':		return tComp::OmA;
 	}
 
 	return tComp::Auto;
@@ -1540,7 +1544,7 @@ tComp Command::OperationSwizzle::CharToComp(char cs)
 bool Command::OperationSwizzle::Apply(Viewer::Image& image)
 {
 	tAssert(Valid);
-	tPrintfFull("Swizzle | Swizzle[%s%s%s%s]\n", tGetComponentName(SwizzleR), tGetComponentName(SwizzleB), tGetComponentName(SwizzleB), tGetComponentName(SwizzleA));
+	tPrintfFull("Swizzle | Swizzle[%s%s%s%s]\n", tGetComponentName(SwizzleR), tGetComponentName(SwizzleG), tGetComponentName(SwizzleB), tGetComponentName(SwizzleA));
 	image.Swizzle(SwizzleR, SwizzleG, SwizzleB, SwizzleA);
 	return true;
 }

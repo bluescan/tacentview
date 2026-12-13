@@ -1,47 +1,49 @@
 
-Tacent View 1.0.42 by Tristan Grimmer
-Win x64 Release UTF-16 API
+Tacent View 1.0.48 by Tristan Grimmer
+Win x64 Debug
 CLI Mode
 
-USAGE: tacentview [options] [inputfiles] 
+USAGE: tacentview.exe [options] [inputfiles] 
 
 Options:
---autoname -a        : Autogenerate output file names
---cli -c             : Use command line mode (required when using CLI)
---earlyexit -e       : Early exit / no skipping
---examples -x        : Print examples
---help -h            : Print help/usage information
---in -i arg1         : Input file type(s)
---inASTC arg1        : Load parameters for ASTC files
---inDDS arg1         : Load parameters for DDS files
---inEXR arg1         : Load parameters for EXR files
---inHDR arg1         : Load parameters for HDR files
---inJPG arg1         : Load parameters for JPG files
---inKTX arg1         : Load parameters for KTX files
---inPKM arg1         : Load parameters for PKM files
---inPNG arg1         : Load parameters for PNG files
---markdown -m        : Print examples in markdown
---op arg1            : Operation
---out -o arg1        : Output file type(s)
---outAPNG arg1       : Save parameters for APNG files
---outBMP arg1        : Save parameters for BMP  files
---outGIF arg1        : Save parameters for GIF  files
---outJPG arg1        : Save parameters for JPG  files
---outPNG arg1        : Save parameters for PNG  files
---outQOI arg1        : Save parameters for QOI  files
---outTGA arg1        : Save parameters for TGA  files
---outTIFF arg1       : Save parameters for TIFF files
---outWEBP arg1       : Save parameters for WEBP files
---outname -n arg1    : Output file name modifications
---overwrite -w       : Overwrite existing output files
---po arg1            : Post operation
---profile -p arg1    : Launch GUI with the specified profile active.
---skipunchanged -k   : Don't save unchanged files
---syntax -s          : Print syntax help
---verbosity -v arg1  : Verbosity from 0 to 2
+--autoname -a       : Autogenerate output file names
+--cli -c            : Use command line mode (required when using CLI)
+--earlyexit -e      : Early exit / no skipping
+--examples -x       : Print examples
+--help -h           : Print help/usage information
+--in -i arg1        : Input file type(s)
+--inASTC arg1       : Load parameters for ASTC files
+--inDDS arg1        : Load parameters for DDS files
+--inEXR arg1        : Load parameters for EXR files
+--inHDR arg1        : Load parameters for HDR files
+--inJPG arg1        : Load parameters for JPG files
+--inKTX arg1        : Load parameters for KTX files
+--inPKM arg1        : Load parameters for PKM files
+--inPNG arg1        : Load parameters for PNG files
+--inSVG arg1        : Load parameters for SVG files
+--markdown -m       : Print examples in markdown
+--op arg1           : Operation
+--out -o arg1       : Output file type(s)
+--outAPNG arg1      : Save parameters for APNG files
+--outBMP arg1       : Save parameters for BMP  files
+--outGIF arg1       : Save parameters for GIF  files
+--outJPG arg1       : Save parameters for JPG  files
+--outJXL arg1       : Save parameters for JXL  files
+--outPNG arg1       : Save parameters for PNG  files
+--outQOI arg1       : Save parameters for QOI  files
+--outTGA arg1       : Save parameters for TGA  files
+--outTIFF arg1      : Save parameters for TIFF files
+--outWEBP arg1      : Save parameters for WEBP files
+--outname -n arg1   : Output file name modifications
+--overwrite -w      : Overwrite existing output files
+--po arg1           : Post operation
+--profile -p arg1   : Launch GUI with the specified profile active.
+--skipunchanged -k  : Don't save unchanged files
+--syntax -s         : Print syntax help
+--verbosity -v arg1 : Verbosity from 0 to 2
 
 Parameters:
-[inputfiles]         : Input image files
+[inputfiles]        : Input image files
 
 MODE
 ----
@@ -110,9 +112,9 @@ is the same as '-i jpg -i png'. If you specify only unsupported or invalid
 types a warning is printed and tga images will be processed.
 
 Supported input file types: tga png jpg gif webp qoi dds pvr ktx ktx2 astc pkm 
-exr hdr apng bmp ico tif 
+exr hdr apng bmp ico heic avif jxl tif svg 
 These cover file extensions: tga png jpg jpeg gif webp qoi dds pvr ktx ktx2 
-astc atc pkm exr hdr rgbe apng bmp ico tif tiff 
+astc atc pkm exr hdr rgbe apng bmp ico heic heif avif jxl tif tiff svg 
 
 LOAD PARAMETERS
 ---------------
@@ -224,6 +226,21 @@ are sufficient. Image types with load parameters:
         inside a regular PNG file. This allows the command-line to load all
         the frames of an APNG file even if it has a regular (single-frame)
         png extension.
+
+--inSVG
+  mode: Size mode. Possible values:
+        auto* - Use the SVG's intrinsic (native) size.
+        width - Render so the image width is the value of dim.
+        height- Render so the image height is the value of dim.
+        The aspect ratio is always preserved -- the image is never stretched.
+  dim:  The target rasterization size in pixels for the chosen mode. Default
+        is 0* which means use the intrinsic (native) size. Ignored when the
+        mode is auto.
+  bg:   The background colour. Accepts hex (#RRGGBB or #RRGGBBAA) or named
+        colours (e.g. white, grey, red, green, blue, yellow, cyan, magenta,
+        black, trans). An alpha of 0 (default*) keeps the per-pixel alpha.
+        A non-zero alpha flattens the image onto this colour and the result
+        is fully opaque.
 
 OPERATIONS
 ----------
@@ -474,10 +491,9 @@ or leave it out. Eg. zap[a*,b*] may be called with --op zap[] or just --op zap.
         For neu quant this is the sample-factor from 1* to 30. Smaller values
         are better quality -- more faithful representation of the original.
   dith: Dither amount. Only applies to scolorq. Values from 0.0 to 30.0.
-        The default is 0.0* which means auto-determine the dither amount based
-        on the image dimensions and number of colours. Otherwise, a value of
-        0.1 results in essentially no dither, and at around 20.0 there is
-        significant dithering.
+        The default is * which auto-determines a good amount based on the image
+        dimensions and number of colours. 0.0 disables dithering. Values
+        greater than 0.0 set the amount with 20.0 being significant dithering.
 
 --op channel[mode*,chan*,col*]
   Channel operations affect components of all pixels. The supported modes
@@ -512,12 +528,14 @@ or leave it out. Eg. zap[a*,b*] may be called with --op zap[] or just --op zap.
   and swap, duplicate, clear or set them. You can basically take the existing
   channels and rearrange them as you see fit.
   rgba: This is the destination mapping used by the swizzle. It is always in
-        the order RGBA. It is made of the characters R, G, B, A, 0, 1, and *.
-        The characters are case-insensitive so r, g, b, and a may also be used.
-        The asterisk means automatic channel selection. 0 means the channel is
-        set to 0 for all pixels. 1 means the channel is set to full for all
-        pixels. R means the destiniation channel is taken from the original red
-        channel. Similarly for G, B, and A. You do not need to specify all four
+        the order RGBA. It is made of chars R, G, B, A, M, N, O, P, 0, 1,
+        and *. The characters are case-insensitive so r, g, b, a, m, n, o, p
+        may also be used. The asterisk means automatic channel selection. 0
+        means the channel is set to 0 for all pixels. 1 means the channel is
+        set to full for all pixels. R means the destiniation channel is taken
+        from the original red channel. Similarly for G, B, and A. M means the
+        destination channel is computed as 1-R with R going from 0 to 1.
+        Similarly for N, O, and P. You do not need to specify all four
         characters if you want the remaining ones to be defaulted to their
         corresponding source channel. This is what the asterisk does.
         The default is **** which is the same as RGBA, both of which leave the
@@ -532,6 +550,9 @@ or leave it out. Eg. zap[a*,b*] may be called with --op zap[] or just --op zap.
   Example 3: --op swizzle[0] clears the red channel. Same as [0GBA] and [0***]
   Example 4: --op swizzle[GGG1] places the original green channel in the new
   red, green and blue channels. It also sets the alpha to full (opaque).
+  Example 5: --op swizzle[P001] places 1-alpha (the transparency) in the new
+  red channel and sets the alpha to opaque. With G and B at 0, this image
+  becomes a 'heat map' of transparency.
 
 --op extract[frms*,sdir*,base*]
   Extracts frames from a multiframe or animated image. Specify the frame
@@ -577,7 +598,7 @@ included in the inputs, the new file is not used by the post operation.
 --po combine[durs*,sdir*,base*]
   Combines multiple input images into a single animated image. The output file
   type must support animation or be able to store multiple sub-images / pages.
-  Supported animated types: gif webp apng tif 
+  Supported animated types: gif webp jxl apng tif 
   Input images must be all the same dimensions. Use normal operations to resize
   the source images beforehand if necessary. This can be done in a single
   command if you don't mind overwriting your existing source files with the
@@ -654,7 +675,7 @@ separated list of types. The short version -o may also be used. If no out type
 is specified the default is tga. You may have multiple -o arguments or just a
 single one. For example, '-o webp,bmp' is the same as '-o webp -o bmp'.
 
-Supported output file types: tga png jpg gif webp qoi apng bmp tif 
+Supported output file types: tga png jpg gif webp jxl qoi apng bmp tif 
 
 The output filename matches the input filename except that the extension/type
 may be different. Eg. Seascape.jpg would save as Seascape.tga if the out type
@@ -723,11 +744,12 @@ with save parameters:
         for auto-mode where a threshold of 127 if used if image is not opaque.
         If set to -1 and image is opaque, the resultant GIF will be opaque.
   dur:  Frame duration override in 1/100 s. Use -1* for no override.
-  dith: Dither level. Value in [0.0,2.0+]. Only applies to spatial
-        quantization. 0.0* means auto-determine a good value for the current
-        image based on its dimensions. Greater than 0.0 means manually set the
-        amount. A dither value of 0.1 results in no dithering. 2.0 results in
-        significant dithering.
+  dith: Dither level. Only applies to spatial scolorq quantization. Value in
+        [0.0,2.0+]. Default (*) auto-determines a good value for the current
+        image based on its dimensions. 0.0 disables dithering. Greater than 0.0
+        manually sets the amount with 2.0 being significant dithering.
+  bw:   Force a pure black & white (2-colour) GIF. Only applies when bpp is 1
+        and the quantization method is spatial (spc). * is off, 1 turns it on.
   filt: Filter size. Only applies to spatial quantization. Must be 1, 3*, 5.
   samp: Sample factor. Range is [1,30]. Only applies to neu quantization. 1*
         means whole image learning. 10 means 1/10 of image only. Max value 30
@@ -735,6 +757,16 @@ with save parameters:
 
 --outJPG
   qual: Quality of jpeg in range [1,100]. Default is 95*
+
+--outJXL
+  loss: Generate a lossless image. Boolean true or false*. Lossless round-trips
+        8-bit RGBA exactly and encodes faster than lossy.
+  dist: Target Butteraugli distance in range [0.0,4.0]. Default is 1.0*.
+        Lower is higher quality but bigger files. Recommended range is 0.5 to
+        3.0. At 1.0 you likely won't perceive any compression. 0.0 is basically
+        lossless but may not be bit-for-bit perfect; use loss for that.
+  dur:  Frame duration override in milliseconds. Use -1* for no override.
+        Only applies when saving an animation (more than one frame).
 
 --outPNG
   bpp:  Bits per pixel. Possible values:
