@@ -2,7 +2,7 @@
 //
 // Allows you to set key bindings for all TacentView operations.
 //
-// Copyright (c) 2022-2024 Tristan Grimmer.
+// Copyright (c) 2022-2024, 2026 Tristan Grimmer.
 // Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby
 // granted, provided that the above copyright notice and this permission notice appear in all copies.
 //
@@ -363,7 +363,7 @@ void Bindings::InputMap::Reset(Viewer::Profile profile, bool onlyIfUnassigned)
 	AssignKey(GLFW_KEY_A,			Modifier_None,					Operation::PixelEdit,				onlyIfUnassigned);
 	AssignKey(GLFW_KEY_E,			Modifier_None,					Operation::PropertyEdit,			onlyIfUnassigned);
 
-	AssignKey(GLFW_KEY_GRAVE_ACCENT,Modifier_None,					Operation::ChannelFilter,			onlyIfUnassigned);
+	AssignKey(GLFW_KEY_GRAVE_ACCENT,Modifier_None,					Operation::ColourChannels,			onlyIfUnassigned);
 	AssignKey(GLFW_KEY_1,			Modifier_None,					Operation::RedChannel,				onlyIfUnassigned);
 	AssignKey(GLFW_KEY_2,			Modifier_None,					Operation::GreenChannel,			onlyIfUnassigned);
 	AssignKey(GLFW_KEY_3,			Modifier_None,					Operation::BlueChannel,				onlyIfUnassigned);

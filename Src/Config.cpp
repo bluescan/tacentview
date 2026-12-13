@@ -352,7 +352,7 @@ void Config::ProfileData::Reset(Viewer::Profile profile, uint32 categories)
 		ShowImageMetaData			= false;
 		ShowPixelEditor				= false;
 		ShowPreferences				= false;
-		ShowChannelFilter			= false;
+		ShowColourChannels			= false;
 		ShowImportRaw				= false;
 		ShowFrameScrubber			= (profile == Profile::Basic) || (profile == Profile::Kiosk) ? false : true;
 		ShowThumbnailView			= false;
@@ -531,7 +531,7 @@ void Config::ProfileData::Load(tExpression expr)
 			ReadItem(ShowImageMetaData);
 			ReadItem(ShowPixelEditor);
 			ReadItem(ShowPreferences);
-			ReadItem(ShowChannelFilter);
+			ReadItem(ShowColourChannels);
 			ReadItem(ShowImportRaw);
 			ReadItem(ShowFrameScrubber);
 			ReadItem(ShowThumbnailView);
@@ -746,7 +746,7 @@ bool Config::ProfileData::Save(tExprWriter& writer) const
 	WriteItem(ShowImageMetaData);
 	WriteItem(ShowPixelEditor);
 	WriteItem(ShowPreferences);
-	WriteItem(ShowChannelFilter);
+	WriteItem(ShowColourChannels);
 	WriteItem(ShowImportRaw);
 	WriteItem(ShowFrameScrubber);
 	WriteItem(ShowThumbnailView);

@@ -244,7 +244,7 @@ namespace Viewer
 	Image Image_Play_PlayRev;						// For PlayRev flip UVs horizontally.
 	Image Image_PlayLoop;
 	Image Image_PlayOnce;
-	Image Image_ChannelFilter;
+	Image Image_ColourChannels;
 	Image Image_Levels;
 	Image Image_ContentView;
 	Image Image_UpFolder;
@@ -387,7 +387,7 @@ namespace Viewer
 	inline void OnResizeCanvas();
 	inline void OnPixelEdit();
 	inline void OnPropertyEdit();
-	inline void OnChannelFilter();
+	inline void OnColourChannels();
 	inline void OnLevels();
 	inline void OnQuantize();
 	inline void OnRedChannel();
@@ -1132,14 +1132,14 @@ void Viewer::OnResizeImage()		{ if (CurrImage && CurrImage->IsLoaded()) Request_
 void Viewer::OnResizeCanvas()		{ if (CurrImage && CurrImage->IsLoaded()) Request_ResizeCanvasModal = true; }
 void Viewer::OnPixelEdit()			{ Config::ProfileData& profile = Config::GetProfileData(); profile.ShowPixelEditor = !profile.ShowPixelEditor; }
 void Viewer::OnPropertyEdit()		{ Config::ProfileData& profile = Config::GetProfileData(); profile.ShowPropsWindow = !profile.ShowPropsWindow; }
-void Viewer::OnChannelFilter()		{ Config::ProfileData& profile = Config::GetProfileData(); profile.ShowChannelFilter = !profile.ShowChannelFilter; }
+void Viewer::OnColourChannels()		{ Config::ProfileData& profile = Config::GetProfileData(); profile.ShowColourChannels = !profile.ShowColourChannels; }
 void Viewer::OnLevels()				{ if (CurrImage && CurrImage->IsLoaded() && !CurrImage->IsAltPictureEnabled()) Request_LevelsModal = true; }
 void Viewer::OnQuantize()			{ if (CurrImage && CurrImage->IsLoaded() && !CurrImage->IsAltPictureEnabled()) Request_QuantizeModal = true; }
-void Viewer::OnRedChannel()			{ Config::ProfileData& profile = Config::GetProfileData(); if (DrawChannel_AsIntensity) { DrawChannel_R = true; DrawChannel_G = false; DrawChannel_B = false; DrawChannel_A = false; } else DrawChannel_R = !DrawChannel_R; profile.ShowChannelFilter = true; }
-void Viewer::OnGreenChannel()		{ Config::ProfileData& profile = Config::GetProfileData(); if (DrawChannel_AsIntensity) { DrawChannel_R = false; DrawChannel_G = true; DrawChannel_B = false; DrawChannel_A = false; } else DrawChannel_G = !DrawChannel_G; profile.ShowChannelFilter = true; }
-void Viewer::OnBlueChannel()		{ Config::ProfileData& profile = Config::GetProfileData(); if (DrawChannel_AsIntensity) { DrawChannel_R = false; DrawChannel_G = false; DrawChannel_B = true; DrawChannel_A = false; } else DrawChannel_B = !DrawChannel_B; profile.ShowChannelFilter = true; }
-void Viewer::OnAlphaChannel()		{ Config::ProfileData& profile = Config::GetProfileData(); if (DrawChannel_AsIntensity) { DrawChannel_R = false; DrawChannel_G = false; DrawChannel_B = false; DrawChannel_A = true; } else DrawChannel_A = !DrawChannel_A; profile.ShowChannelFilter = true; }
-void Viewer::OnChannelIntensity()	{ Config::ProfileData& profile = Config::GetProfileData(); DrawChannel_AsIntensity = !DrawChannel_AsIntensity; if (DrawChannel_AsIntensity) { DrawChannel_R = true; DrawChannel_G = false; DrawChannel_B = false; DrawChannel_A = false; } else { DrawChannel_R = true; DrawChannel_G = true; DrawChannel_B = true; DrawChannel_A = true; } profile.ShowChannelFilter = true; }
+void Viewer::OnRedChannel()			{ Config::ProfileData& profile = Config::GetProfileData(); if (DrawChannel_AsIntensity) { DrawChannel_R = true; DrawChannel_G = false; DrawChannel_B = false; DrawChannel_A = false; } else DrawChannel_R = !DrawChannel_R; profile.ShowColourChannels = true; }
+void Viewer::OnGreenChannel()		{ Config::ProfileData& profile = Config::GetProfileData(); if (DrawChannel_AsIntensity) { DrawChannel_R = false; DrawChannel_G = true; DrawChannel_B = false; DrawChannel_A = false; } else DrawChannel_G = !DrawChannel_G; profile.ShowColourChannels = true; }
+void Viewer::OnBlueChannel()		{ Config::ProfileData& profile = Config::GetProfileData(); if (DrawChannel_AsIntensity) { DrawChannel_R = false; DrawChannel_G = false; DrawChannel_B = true; DrawChannel_A = false; } else DrawChannel_B = !DrawChannel_B; profile.ShowColourChannels = true; }
+void Viewer::OnAlphaChannel()		{ Config::ProfileData& profile = Config::GetProfileData(); if (DrawChannel_AsIntensity) { DrawChannel_R = false; DrawChannel_G = false; DrawChannel_B = false; DrawChannel_A = true; } else DrawChannel_A = !DrawChannel_A; profile.ShowColourChannels = true; }
+void Viewer::OnChannelIntensity()	{ Config::ProfileData& profile = Config::GetProfileData(); DrawChannel_AsIntensity = !DrawChannel_AsIntensity; if (DrawChannel_AsIntensity) { DrawChannel_R = true; DrawChannel_G = false; DrawChannel_B = false; DrawChannel_A = false; } else { DrawChannel_R = true; DrawChannel_G = true; DrawChannel_B = true; DrawChannel_A = true; } profile.ShowColourChannels = true; }
 void Viewer::OnDetails()			{ Config::ProfileData& profile = Config::GetProfileData(); profile.ShowImageDetails = !profile.ShowImageDetails; }
 void Viewer::OnTile()				{ Config::ProfileData& profile = Config::GetProfileData(); if (CropMode) return; profile.Tile = !profile.Tile; if (!profile.Tile) ResetPan(); }
 
@@ -2339,8 +2339,8 @@ int Viewer::DoMainMenuBar()
 			tString editPixelKey = profile.InputBindings.FindModKeyText(Bindings::Operation::PixelEdit);
 			ImGui::MenuItem("Edit Pixel", editPixelKey.Chz(), &profile.ShowPixelEditor, imgAvail);
 
-			tString chanFiltKey = profile.InputBindings.FindModKeyText(Bindings::Operation::ChannelFilter);
-			ImGui::MenuItem("Channel Filter...", chanFiltKey.Chz(), &profile.ShowChannelFilter);
+			tString colChansKey = profile.InputBindings.FindModKeyText(Bindings::Operation::ColourChannels);
+			ImGui::MenuItem("Colour Channels...", colChansKey.Chz(), &profile.ShowColourChannels);
 
 			tString levelsKey = profile.InputBindings.FindModKeyText(Bindings::Operation::Levels);
 			if (ImGui::MenuItem("Levels...", levelsKey.Chz(), false, imgAvail))
@@ -2477,9 +2477,9 @@ int Viewer::DoMainMenuBar()
 		ImGui::SetCursorPosY(ImGui::GetCursorPosY() + style.ItemSpacing.y);
 		if (ImGui::ImageButton
 		(
-			ImTextureID(Image_ChannelFilter.Bind()), toolImageSize, tVector2(0.0f, 1.0f), tVector2(1.0f, 0.0f), 1,
-			profile.ShowChannelFilter ? ColourPressedBG : ColourBG, ColourEnabledTint)
-		)	profile.ShowChannelFilter = !profile.ShowChannelFilter;
+			ImTextureID(Image_ColourChannels.Bind()), toolImageSize, tVector2(0.0f, 1.0f), tVector2(1.0f, 0.0f), 1,
+			profile.ShowColourChannels ? ColourPressedBG : ColourBG, ColourEnabledTint)
+		)	profile.ShowColourChannels = !profile.ShowColourChannels;
 		Gutil::ToolTip("Colour Channel Filter");
 
 		// Image Levels.
@@ -3677,8 +3677,8 @@ void Viewer::Update(GLFWwindow* window, double dt, bool dopoll)
 	if (profile.ShowOutputLog)
 		ShowOutputLogPopup(&profile.ShowOutputLog);
 
-	if (profile.ShowChannelFilter)
-		ShowChannelFilterOverlay(&profile.ShowChannelFilter);
+	if (profile.ShowColourChannels)
+		ShowColourChannelsOverlay(&profile.ShowColourChannels);
 
 	static bool showingImport = false;
 	bool handledClose = false;
@@ -3963,7 +3963,7 @@ void Viewer::KeyCallback(GLFWwindow* window, int key, int scancode, int action, 
 		case Bindings::Operation::ResizeCanvas:			OnResizeCanvas();				break;
 		case Bindings::Operation::PixelEdit:			OnPixelEdit();					break;
 		case Bindings::Operation::PropertyEdit:			OnPropertyEdit();				break;
-		case Bindings::Operation::ChannelFilter:		OnChannelFilter();				break;
+		case Bindings::Operation::ColourChannels:		OnColourChannels();				break;
 		case Bindings::Operation::Levels:				OnLevels();						break;
 		case Bindings::Operation::Quantize:				OnQuantize();					break;
 		case Bindings::Operation::RedChannel:			OnRedChannel();					break;
@@ -4214,7 +4214,7 @@ void Viewer::LoadAppImages(const tString& assetsDir)
 	Image_Play_PlayRev		.Load(assetsDir + "Play_PlayRev.png");
 	Image_PlayLoop			.Load(assetsDir + "PlayLoop.png");
 	Image_PlayOnce			.Load(assetsDir + "PlayOnce.png");
-	Image_ChannelFilter		.Load(assetsDir + "ChannelFilter.png");
+	Image_ColourChannels	.Load(assetsDir + "ColourChannels.png");
 	Image_Levels			.Load(assetsDir + "Levels.png");
 	Image_ContentView		.Load(assetsDir + "ContentView.png");
 	Image_UpFolder			.Load(assetsDir + "UpFolder.png");
@@ -4254,7 +4254,7 @@ void Viewer::UnloadAppImages()
 	Image_Play_PlayRev		.Unload();
 	Image_PlayLoop			.Unload();
 	Image_PlayOnce			.Unload();
-	Image_ChannelFilter		.Unload();
+	Image_ColourChannels	.Unload();
 	Image_Levels			.Unload();
 	Image_ContentView		.Unload();
 	Image_UpFolder			.Unload();

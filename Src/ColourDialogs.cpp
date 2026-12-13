@@ -2,7 +2,7 @@
 //
 // Dialogs related to adjusting colours including pixel-editing, channels, contrast, brightness, and level adjustments.
 //
-// Copyright (c) 2019-2024 Tristan Grimmer.
+// Copyright (c) 2019-2024, 2026 Tristan Grimmer.
 // Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby
 // granted, provided that the above copyright notice and this permission notice appear in all copies.
 //
@@ -141,18 +141,18 @@ void Viewer::ShowPixelEditorOverlay(bool* popen)
 }
 
 
-void Viewer::ShowChannelFilterOverlay(bool* popen)
+void Viewer::ShowColourChannelsOverlay(bool* popen)
 {
-	tVector2 windowPos = Gutil::GetDialogOrigin(Gutil::DialogID::ChannelFilter);
+	tVector2 windowPos = Gutil::GetDialogOrigin(Gutil::DialogID::ColourChannels);
 	ImGui::SetNextWindowPos(windowPos, ImGuiCond_FirstUseEver);
 	ImGuiWindowFlags flags =
 		ImGuiWindowFlags_NoResize			|	ImGuiWindowFlags_AlwaysAutoResize	|
 		ImGuiWindowFlags_NoSavedSettings	|	ImGuiWindowFlags_NoNav				|	ImGuiWindowFlags_NoScrollbar;
 
-	if (ImGui::Begin("Channel Filter", popen, flags))
+	if (ImGui::Begin("Colour Channels", popen, flags))
 	{
-		ImGui::Text("Display");
-		if (ImGui::Checkbox("Channel Intensity", &Viewer::DrawChannel_AsIntensity))
+		ImGui::Text("Selection & Display"); ImGui::NewLine();
+		if (ImGui::Checkbox("As Intensity", &Viewer::DrawChannel_AsIntensity))
 		{
 			if (Viewer::DrawChannel_AsIntensity)
 			{
@@ -169,30 +169,34 @@ void Viewer::ShowChannelFilterOverlay(bool* popen)
 				Viewer::DrawChannel_A = true;
 			}
 		}
+
 		if (Viewer::DrawChannel_AsIntensity)
 		{
-			if (ImGui::RadioButton("Red", Viewer::DrawChannel_R))
+			if (ImGui::RadioButton("R##ChanRad", Viewer::DrawChannel_R))
 			{
 				Viewer::DrawChannel_R = true;
 				Viewer::DrawChannel_G = false;
 				Viewer::DrawChannel_B = false;
 				Viewer::DrawChannel_A = false;
-			}
-			if (ImGui::RadioButton("Green", Viewer::DrawChannel_G))
+			} ImGui::SameLine();
+
+			if (ImGui::RadioButton("G##ChanRad", Viewer::DrawChannel_G))
 			{
 				Viewer::DrawChannel_R = false;
 				Viewer::DrawChannel_G = true;
 				Viewer::DrawChannel_B = false;
 				Viewer::DrawChannel_A = false;
-			}
-			if (ImGui::RadioButton("Blue", Viewer::DrawChannel_B))
+			} ImGui::SameLine();
+
+			if (ImGui::RadioButton("B##ChanRad", Viewer::DrawChannel_B))
 			{
 				Viewer::DrawChannel_R = false;
 				Viewer::DrawChannel_G = false;
 				Viewer::DrawChannel_B = true;
 				Viewer::DrawChannel_A = false;
-			}
-			if (ImGui::RadioButton("Alpha", Viewer::DrawChannel_A))
+			} ImGui::SameLine();
+
+			if (ImGui::RadioButton("A##ChanRad", Viewer::DrawChannel_A))
 			{
 				Viewer::DrawChannel_R = false;
 				Viewer::DrawChannel_G = false;
@@ -202,11 +206,11 @@ void Viewer::ShowChannelFilterOverlay(bool* popen)
 		}
 		else
 		{
-			ImGui::Checkbox("Red", &Viewer::DrawChannel_R);
-			ImGui::Checkbox("Green", &Viewer::DrawChannel_G);
-			ImGui::Checkbox("Blue", &Viewer::DrawChannel_B);
-			ImGui::Checkbox("Alpha", &Viewer::DrawChannel_A);
-			ImGui::SameLine(); Gutil::HelpMark
+			ImGui::Checkbox("R##ChanChk", &Viewer::DrawChannel_R);		ImGui::SameLine();
+			ImGui::Checkbox("G##ChanChk", &Viewer::DrawChannel_G);		ImGui::SameLine();
+			ImGui::Checkbox("B##ChanChk", &Viewer::DrawChannel_B);		ImGui::SameLine();
+			ImGui::Checkbox("A##ChanChk", &Viewer::DrawChannel_A);		ImGui::SameLine();
+			Gutil::HelpMark
 			(
 				"Alpha is interpreted as blending opacity. When this channel is set to false full alpha is used and"
 				"image is drawn opaque. When true it blends whatever colour channels are selected with the current background."
@@ -214,11 +218,11 @@ void Viewer::ShowChannelFilterOverlay(bool* popen)
 		}
 
 		float comboWidth	= Gutil::GetUIParamScaled(80.0f, 2.5f);
-		float buttonWidth	= Gutil::GetUIParamScaled(120.0f, 2.5f);
+		float buttonWidth	= Gutil::GetUIParamScaled(76.0f, 2.5f);
 
 		Config::ProfileData& profile = Config::GetProfileData();
 		tColour4f floatCol(profile.BackgroundColour);
-		if (ImGui::ColorEdit3("##Background", floatCol.E, ImGuiColorEditFlags_Uint8 | ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_PickerHueBar))
+		if (ImGui::ColorEdit3("Background", floatCol.E, ImGuiColorEditFlags_Uint8 | ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_PickerHueBar))
 		{
 			profile.BackgroundColour.Set(floatCol);
 			profile.BackgroundColour.A = 0xFF;
@@ -230,11 +234,11 @@ void Viewer::ShowChannelFilterOverlay(bool* popen)
 		ImGui::Combo("##Background Style", &profile.BackgroundStyle, backgroundItems, tNumElements(backgroundItems));
 		ImGui::SameLine();
 		Gutil::HelpMark("Background colour and style.\nThe blend-background button uses the colour regardless of style.");
-
+		ImGui::NewLine();
 		Gutil::Separator();
 
-		ImGui::Text("Modify");
-		if (ImGui::Button("Blend Background", tVector2(buttonWidth, 0.0f)))
+		ImGui::Text("Modify"); ImGui::NewLine();
+		if (ImGui::Button("Flatten", tVector2(buttonWidth, 0.0f)))
 		{
 			CurrImage->Unbind();
 			CurrImage->AlphaBlendColour(profile.BackgroundColour, true);
@@ -245,7 +249,7 @@ void Viewer::ShowChannelFilterOverlay(bool* popen)
 		Gutil::HelpMark("Blend background colour into RGB of image based on alpha. Sets alphas to full when done.");
 
 		comp_t channels = (Viewer::DrawChannel_R ? tCompBit_R : 0) | (Viewer::DrawChannel_G ? tCompBit_G : 0) | (Viewer::DrawChannel_B ? tCompBit_B : 0) | (Viewer::DrawChannel_A ? tCompBit_A : 0);
-		if (ImGui::Button("Max Selected", tVector2(buttonWidth, 0.0f)))
+		if (ImGui::Button("Set Full", tVector2(buttonWidth, 0.0f)))
 		{
 			CurrImage->Unbind();
 			tColour4b full(255, 255, 255, 255);
@@ -254,9 +258,9 @@ void Viewer::ShowChannelFilterOverlay(bool* popen)
 			Gutil::SetWindowTitle();
 		}
 		ImGui::SameLine();
-		Gutil::HelpMark("Sets selected channel(s) to their maximum value (255).");
+		Gutil::HelpMark("Sets selected channel(s) to their maximum value (255 | 1.0f).");
 
-		if (ImGui::Button("Zero Selected", tVector2(buttonWidth, 0.0f)))
+		if (ImGui::Button("Set Zero", tVector2(buttonWidth, 0.0f)))
 		{
 			CurrImage->Unbind();
 			tColour4b zero(0, 0, 0, 0);
@@ -266,11 +270,55 @@ void Viewer::ShowChannelFilterOverlay(bool* popen)
 		}
 		ImGui::SameLine();
 		Gutil::HelpMark("Sets selected channel(s) to zero.");
+		ImGui::NewLine();
+
+		// Swizzle
+		// WIP
+		#if 0
+	//	tComp::
+		const char* swizzleItems[] = { "R", "G", "B", "A", "0", "1", "1-R", "1-G", "1-B", "1-A" };
+		ImGui::SetNextItemWidth(comboWidth);
+		static int swizzleItem = 0;
+		ImGui::Combo("SwizzleR", &swizzleItem, swizzleItems, tNumElements(swizzleItems));
+		//ImGui::SameLine();
+		//Gutil::HelpMark("Background colour and style.\nThe blend-background button uses the colour regardless of style.");
+		ImGui::NewLine();
+		#endif
 
 		Gutil::Separator();
-
 		ImGui::Text("Copy/Paste");
+		ImGui::NewLine();
 		Viewer::DoCopyPastePreferences(true);
+
+		ImGui::NewLine();
+		ImGui::Separator();
+		ImGui::NewLine();
+
+		if (Gutil::Button("Reset", tVector2(buttonWidth, 0.0f)))
+		{
+			Viewer::DrawChannel_AsIntensity		= false;
+			Viewer::DrawChannel_R				= true;
+			Viewer::DrawChannel_G				= true;
+			Viewer::DrawChannel_B				= true;
+			Viewer::DrawChannel_A				= true;
+			profile.BackgroundStyle				= (Config::GetProfile() == Profile::Basic) || (Config::GetProfile() == Profile::Kiosk)
+												? int(Config::ProfileData::BackgroundStyleEnum::None)
+												: int(Config::ProfileData::BackgroundStyleEnum::Checkerboard);
+			profile.BackgroundColour			= tColour4b::black;
+			profile.ClipboardCopyFillColour		= tColour4b::black;
+			profile.ClipboardPasteCreatesImage	= true;
+			profile.ClipboardPasteAnchor		= int(tImage::tPicture::Anchor::LeftTop);
+		}
+
+		ImGui::SameLine();
+		float rotOffset = Gutil::GetUIParamScaled(180.0f, 2.5f);
+		ImGui::SetCursorPosX(rotOffset);
+
+		if (Gutil::Button("Close", tVector2(buttonWidth, 0.0f)))
+		{
+			if (popen)
+				*popen = false;
+		}
 	}
 
 	ImGui::End();

@@ -2,7 +2,7 @@
 //
 // Preferences window.
 //
-// Copyright (c) 2019-2024 Tristan Grimmer.
+// Copyright (c) 2019-2024, 2026 Tristan Grimmer.
 // Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby
 // granted, provided that the above copyright notice and this permission notice appear in all copies.
 //
@@ -28,8 +28,14 @@ using namespace tMath;
 void Viewer::DoCopyPastePreferences(bool reducedWidth)
 {
 	Config::ProfileData& profile	= Config::GetProfileData();
-	float comboWidth				= reducedWidth ? Gutil::GetUIParamScaled(64.0f, 2.5f) : Gutil::GetUIParamScaled(100.0f, 2.5f);
+	tColour4f copyColour(profile.ClipboardCopyFillColour);
+	if (ImGui::ColorEdit4("Copy Fill", copyColour.E, ImGuiColorEditFlags_Uint8 | ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_PickerHueBar | ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreview))
+	{
+		profile.ClipboardCopyFillColour.Set(copyColour);
+	}
+	ImGui::SameLine();
 
+	float comboWidth				= reducedWidth ? Gutil::GetUIParamScaled(64.0f, 2.5f) : Gutil::GetUIParamScaled(100.0f, 2.5f);
 	const char* fillColourPresetItems[] = { "User", "Black", "White", "Trans" };
 	ImGui::SetNextItemWidth(comboWidth);
 	int presetIndex = 0;
@@ -39,7 +45,7 @@ void Viewer::DoCopyPastePreferences(bool reducedWidth)
 		presetIndex = 2;
 	else if (profile.ClipboardCopyFillColour == tColour4b::transparent)
 		presetIndex = 3;
-	if (ImGui::Combo("Copy Fill", &presetIndex, fillColourPresetItems, tNumElements(fillColourPresetItems)))
+	if (ImGui::Combo("##CopyFillCombo", &presetIndex, fillColourPresetItems, tNumElements(fillColourPresetItems)))
 	{
 		switch (presetIndex)
 		{
@@ -47,13 +53,6 @@ void Viewer::DoCopyPastePreferences(bool reducedWidth)
 			case 2:		profile.ClipboardCopyFillColour = tColour4b::white;			break;
 			case 3:		profile.ClipboardCopyFillColour = tColour4b::transparent;	break;
 		}
-	}
-
-	ImGui::SameLine();
-	tColour4f copyColour(profile.ClipboardCopyFillColour);
-	if (ImGui::ColorEdit4("##CopyFillColour", copyColour.E, ImGuiColorEditFlags_Uint8 | ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_PickerHueBar | ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreview))
-	{
-		profile.ClipboardCopyFillColour.Set(copyColour);
 	}
 
 	ImGui::SameLine();

@@ -61,7 +61,7 @@ struct ProfileData
 	bool ShowImageMetaData;
 	bool ShowPixelEditor;
 	bool ShowPreferences;
-	bool ShowChannelFilter;
+	bool ShowColourChannels;
 	bool ShowImportRaw;
 	bool ShowFrameScrubber;
 	bool ShowThumbnailView;
