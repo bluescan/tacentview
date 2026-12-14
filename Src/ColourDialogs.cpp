@@ -219,6 +219,7 @@ void Viewer::ShowColourChannelsOverlay(bool* popen)
 
 		float comboWidth	= Gutil::GetUIParamScaled(80.0f, 2.5f);
 		float buttonWidth	= Gutil::GetUIParamScaled(76.0f, 2.5f);
+		float swizzWidth	= Gutil::GetUIParamScaled(49.0f, 2.5f);
 
 		Config::ProfileData& profile = Config::GetProfileData();
 		tColour4f floatCol(profile.BackgroundColour);
@@ -270,20 +271,41 @@ void Viewer::ShowColourChannelsOverlay(bool* popen)
 		}
 		ImGui::SameLine();
 		Gutil::HelpMark("Sets selected channel(s) to zero.");
-		ImGui::NewLine();
 
 		// Swizzle
-		// WIP
-		#if 0
-	//	tComp::
-		const char* swizzleItems[] = { "R", "G", "B", "A", "0", "1", "1-R", "1-G", "1-B", "1-A" };
-		ImGui::SetNextItemWidth(comboWidth);
-		static int swizzleItem = 0;
-		ImGui::Combo("SwizzleR", &swizzleItem, swizzleItems, tNumElements(swizzleItems));
-		//ImGui::SameLine();
-		//Gutil::HelpMark("Background colour and style.\nThe blend-background button uses the colour regardless of style.");
-		ImGui::NewLine();
-		#endif
+		const char* swizzleItems[]	= { "  R", "  G", "  B", "  A", "1-R", "1-G", "1-B", "1-A", "  0", "  1" };
+		tComp swizzleMap[]			= { tComp::R, tComp::G, tComp::B, tComp::A, tComp::OmR, tComp::OmG, tComp::OmB, tComp::OmA, tComp::Zero, tComp::One };
+		tStaticAssert(tNumElements(swizzleItems) == tNumElements(swizzleMap));
+		tStaticAssert(tNumElements(swizzleItems) == int(Config::ProfileData::SwizzleChannelEnum::NumChannels));
+
+		if (ImGui::Button("Swizzle", tVector2(buttonWidth, 0.0f)))
+		{
+			CurrImage->Unbind();
+			CurrImage->Swizzle(swizzleMap[profile.SwizzleR], swizzleMap[profile.SwizzleG], swizzleMap[profile.SwizzleB], swizzleMap[profile.SwizzleA]);
+			CurrImage->Bind();
+			Gutil::SetWindowTitle();
+		}
+		ImGui::SameLine();
+		Gutil::HelpMark
+		(
+			"Swizzle the channels.\n"
+			"For each R, G, B, A channel specify the source with the 4 dropdowns.\n"
+			"The 1-X options reverse the component value. e.g. 1-A means transparency.\n"
+			"One forces full (1) component value, Zero forces zero (0) component value.\n"
+			"The default swizzle (RGBA) does nothing."
+		);
+
+		ImGui::SetNextItemWidth(swizzWidth);
+		ImGui::Combo("##RSwizz", &profile.SwizzleR, swizzleItems, tNumElements(swizzleItems), tNumElements(swizzleItems)); ImGui::SameLine();
+
+		ImGui::SetNextItemWidth(swizzWidth);
+		ImGui::Combo("##GSwizz", &profile.SwizzleG, swizzleItems, tNumElements(swizzleItems), tNumElements(swizzleItems)); ImGui::SameLine();
+
+		ImGui::SetNextItemWidth(swizzWidth);
+		ImGui::Combo("##BSwizz", &profile.SwizzleB, swizzleItems, tNumElements(swizzleItems), tNumElements(swizzleItems)); ImGui::SameLine();
+
+		ImGui::SetNextItemWidth(swizzWidth);
+		ImGui::Combo("##ASwizz", &profile.SwizzleA, swizzleItems, tNumElements(swizzleItems), tNumElements(swizzleItems)); ImGui::NewLine();
 
 		Gutil::Separator();
 		ImGui::Text("Copy/Paste");
@@ -305,14 +327,18 @@ void Viewer::ShowColourChannelsOverlay(bool* popen)
 												? int(Config::ProfileData::BackgroundStyleEnum::None)
 												: int(Config::ProfileData::BackgroundStyleEnum::Checkerboard);
 			profile.BackgroundColour			= tColour4b::black;
+			profile.SwizzleR					= int(Config::ProfileData::SwizzleChannelEnum::R);
+			profile.SwizzleG					= int(Config::ProfileData::SwizzleChannelEnum::G);
+			profile.SwizzleB					= int(Config::ProfileData::SwizzleChannelEnum::B);
+			profile.SwizzleA					= int(Config::ProfileData::SwizzleChannelEnum::A);
 			profile.ClipboardCopyFillColour		= tColour4b::black;
 			profile.ClipboardPasteCreatesImage	= true;
 			profile.ClipboardPasteAnchor		= int(tImage::tPicture::Anchor::LeftTop);
 		}
 
 		ImGui::SameLine();
-		float rotOffset = Gutil::GetUIParamScaled(180.0f, 2.5f);
-		ImGui::SetCursorPosX(rotOffset);
+		float closeOffset = Gutil::GetUIParamScaled(152.0f, 2.5f);
+		ImGui::SetCursorPosX(closeOffset);
 
 		if (Gutil::Button("Close", tVector2(buttonWidth, 0.0f)))
 		{

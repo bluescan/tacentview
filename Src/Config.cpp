@@ -414,6 +414,10 @@ void Config::ProfileData::Reset(Viewer::Profile profile, uint32 categories)
 		SaveAllSizeMode				= 0;
 		FillColour					= tColour4b::black;
 		FillColourContact			= tColour4b::transparent;
+		SwizzleR					= int(SwizzleChannelEnum::R);
+		SwizzleG					= int(SwizzleChannelEnum::G);
+		SwizzleB					= int(SwizzleChannelEnum::B);
+		SwizzleA					= int(SwizzleChannelEnum::A);
 		ImportRawFilename			.Clear();
 		LevelsPowerMidGamma			= true;
 		LevelsAutoMidPoint			= false;
@@ -623,6 +627,10 @@ void Config::ProfileData::Load(tExpression expr)
 
 			ReadItem(FillColour);
 			ReadItem(FillColourContact);
+			ReadItem(SwizzleR);
+			ReadItem(SwizzleG);
+			ReadItem(SwizzleB);
+			ReadItem(SwizzleA);
 			ReadItem(ImportRawWidth);
 			ReadItem(ImportRawHeight);
 			ReadItem(ImportRawMipmaps);
@@ -727,6 +735,11 @@ void Config::ProfileData::Load(tExpression expr)
 	tiClampMin	(SaveFileGifDurMultiFrame, 0);
 	tiClamp		(SaveFileApngDurMultiFrame, 0, 65535);
 	tiClampMin	(SaveFileTiffDurMultiFrame, 0);
+
+	tiClamp		(SwizzleR, 0, int(SwizzleChannelEnum::NumChannels)-1);
+	tiClamp		(SwizzleG, 0, int(SwizzleChannelEnum::NumChannels)-1);
+	tiClamp		(SwizzleB, 0, int(SwizzleChannelEnum::NumChannels)-1);
+	tiClamp		(SwizzleA, 0, int(SwizzleChannelEnum::NumChannels)-1);
 }
 
 
@@ -836,6 +849,10 @@ bool Config::ProfileData::Save(tExprWriter& writer) const
 
 	WriteItem(FillColour);
 	WriteItem(FillColourContact);
+	WriteItem(SwizzleR);
+	WriteItem(SwizzleG);
+	WriteItem(SwizzleB);
+	WriteItem(SwizzleA);
 	WriteItem(ImportRawWidth);
 	WriteItem(ImportRawHeight);
 	WriteItem(ImportRawMipmaps);

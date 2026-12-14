@@ -232,7 +232,7 @@ struct ProfileData
 	int		SaveFileQoiDepthMode;							// E [0, 2]. 0 = Auto. 1 = 24BPP. 2 = 32BPP.
 	int		SaveFileQoiColourProfile;						// See tColourProfile enum.
 	int		SaveFileBmpDepthMode;							// E [0, 2]. 0 = Auto. 1 = 24BPP. 2 = 32BPP.
-	int		SaveFileJpgQuality;							// E [1, 100]
+	int		SaveFileJpgQuality;								// E [1, 100]
 	bool	SaveFileWebpLossy;
 	float	SaveFileWebpQualComp;							// E [0.0, 100.0]
 	bool	SaveFileJxlLossless;
@@ -274,6 +274,15 @@ struct ProfileData
 
 	tColour4b FillColour;
 	tColour4b FillColourContact;
+
+	enum class SwizzleChannelEnum
+	{
+		R, G, B, A, OmR, OmG, OmB, OmA, Zero, One, NumChannels
+	};
+	int SwizzleR;
+	int SwizzleG;
+	int SwizzleB;
+	int SwizzleA;
 
 	int ImportRawWidth;
 	int ImportRawHeight;

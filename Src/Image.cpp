@@ -1642,6 +1642,14 @@ void Image::Swizzle(tComp R, tComp G, tComp B, tComp A)
 	if ((!tIsColourComponent(R) && !tIsSpecialComponent(R)) || (!tIsColourComponent(G) && !tIsSpecialComponent(G)) || (!tIsColourComponent(B) && !tIsSpecialComponent(B)) || (!tIsColourComponent(A) && !tIsSpecialComponent(A)))
 		return;
 
+	// Early out if we're just doing a no-op RGBA swizzle.
+	if (R == tComp::Auto) R = tComp::R;
+	if (G == tComp::Auto) G = tComp::G;
+	if (B == tComp::Auto) B = tComp::B;
+	if (A == tComp::Auto) A = tComp::A;
+	if ((R == tComp::R) && (G == tComp::G) && (B == tComp::B) && (A == tComp::A))
+		return;
+
 	tString desc; tsPrintf(desc, "Swizzle (%s,%s,%s,%s)", tGetComponentName(R), tGetComponentName(G), tGetComponentName(B), tGetComponentName(A));
 	PushUndo(desc);
 
