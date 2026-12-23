@@ -74,7 +74,7 @@ The 'transparent work area' option in the preferences allows you to see right th
 
 For convenience pre-built binaries are available for Windows and Ubuntu/Debian in the [Releases Page](https://github.com/bluescan/tacentview/releases). Other Linuxes (Lini?) can use the [Snap Store Release](https://snapcraft.io/tacentview). If you want to build from source after cloning, the [Build Instructions](https://github.com/bluescan/tacentview/wiki/Building) are in the Wiki. It uses CMAKE with modern configuration scripts.
 
-
+[![Featured on LinuxLinks](https://www.linuxlinks.com/badges/linuxlinks-badge-black.png)](https://www.linuxlinks.com/tacent-view-image-texture-viewer/)
 ## Credit and Thanks
 
 This project relies on myriad 3rd-party libraries. In the Assets folder you will find their licences. Some of the more notable dependencies are listed here:
