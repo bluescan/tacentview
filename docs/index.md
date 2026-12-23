@@ -13,14 +13,16 @@ thousands of files in a single directory at interactive speeds.
 
 ![Tacent View Levels](https://user-images.githubusercontent.com/19311462/216225745-0ea91c61-6b07-40fc-a1b7-bd327cdded4c.gif)
 
+<a href="https://www.linuxlinks.com/tacent-view-image-texture-viewer/"><img width="120" height="40" alt="Featured on LinuxLinks" src="https://www.linuxlinks.com/badges/linuxlinks-badge-white.png" /></a>
+
 ---
 ## Download
 
 _Tacent View_ is distributed as:
-1. Source Code
-2. Portable Windows Zip
-3. Linux Deb File
-4. Snapcraft Snap
+* Source Code
+* Portable Windows Zip
+* Linux Deb File
+* Snapcraft Snap
 
 The source code, portable Windows zip, and deb files are available from the [releases GitHub page](https://github.com/bluescan/tacentview/releases). If running Linux you may also consider [installing the snap](https://snapcraft.io/tacentview). If you want to build it yourself, instructions are available at the [Tacent View GitHub page](https://github.com/bluescan/tacentview). The CMake build-system is used and can create projects (VS2022, make, nmake, ninja) for your desired compiler (MSVC, Clang, GCC). Build yourself if you have any security concerns. The buttons below link to pre-compiled versions of the latest stable release.
 
